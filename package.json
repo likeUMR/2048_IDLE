@@ -4,11 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --port 8199",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "profile": "tsx scripts/profile.ts",
+    "predict": "tsx scripts/predict.ts"
   },
   "devDependencies": {
+    "@types/node": "^25.0.3",
+    "tsx": "^4.21.0",
     "typescript": "^5.0.0",
     "vite": "^5.0.0"
   }

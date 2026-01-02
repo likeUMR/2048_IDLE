@@ -1,3 +1,6 @@
+import { BigNumber } from './BigNumber';
+import { getModuleConfig } from './Config';
+
 export interface ElementInfo {
   symbol: string;
   name: string;
@@ -8,50 +11,47 @@ export interface ElementInfo {
   stockMultCostGrowth: number;
   initialFusionMultCost: BigNumber;
   fusionMultCostGrowth: number;
+  initialAutoOpCost: BigNumber;
+  autoOpCostGrowth: number;
+  initialAutoFusionCost: BigNumber;
 }
-
-import { BigNumber } from './BigNumber';
-
-export const PERIODIC_TABLE: Record<number, ElementInfo> = {
-  1: { 
-    symbol: 'H', name: 'Hydrogen', number: 1, 
-    initialUpgradeCost: { m: 5, e: 3 }, upgradeCostGrowth: 4,
-    initialStockMultCost: { m: 1, e: 4 }, stockMultCostGrowth: 5,
-    initialFusionMultCost: { m: 5, e: 4 }, fusionMultCostGrowth: 6
-  },
-  2: { 
-    symbol: 'He', name: 'Helium', number: 2, 
-    initialUpgradeCost: { m: 1, e: 4 }, upgradeCostGrowth: 4,
-    initialStockMultCost: { m: 1, e: 6 }, stockMultCostGrowth: 5,
-    initialFusionMultCost: { m: 5, e: 6 }, fusionMultCostGrowth: 6
-  },
-  3: { 
-    symbol: 'Li', name: 'Lithium', number: 3, 
-    initialUpgradeCost: { m: 2, e: 4 }, upgradeCostGrowth: 4,
-    initialStockMultCost: { m: 1, e: 8 }, stockMultCostGrowth: 6,
-    initialFusionMultCost: { m: 5, e: 8 }, fusionMultCostGrowth: 7
-  },
-  4: { 
-    symbol: 'Be', name: 'Beryllium', number: 4, 
-    initialUpgradeCost: { m: 5, e: 4 }, upgradeCostGrowth: 4,
-    initialStockMultCost: { m: 1, e: 10 }, stockMultCostGrowth: 6,
-    initialFusionMultCost: { m: 5, e: 10 }, fusionMultCostGrowth: 7
-  },
-  5: { 
-    symbol: 'B', name: 'Boron', number: 5, 
-    initialUpgradeCost: { m: 1, e: 5 }, upgradeCostGrowth: 4,
-    initialStockMultCost: { m: 1, e: 12 }, stockMultCostGrowth: 7,
-    initialFusionMultCost: { m: 5, e: 12 }, fusionMultCostGrowth: 8
-  },
-};
 
 export function getElementByTier(tier: number): ElementInfo {
-  return PERIODIC_TABLE[tier] || { 
-    symbol: '??', 
-    name: 'Unknown', 
-    number: tier, 
-    initialUpgradeCost: { m: 1, e: 2 }, upgradeCostGrowth: 4,
-    initialStockMultCost: { m: 1, e: 4 }, stockMultCostGrowth: 5,
-    initialFusionMultCost: { m: 5, e: 4 }, fusionMultCostGrowth: 6
+  const table: Record<number, { symbol: string; name: string }> = {
+    1: { symbol: 'H', name: 'Hydrogen' },
+    2: { symbol: 'He', name: 'Helium' },
+    3: { symbol: 'Li', name: 'Lithium' },
+    4: { symbol: 'Be', name: 'Beryllium' },
+    5: { symbol: 'B', name: 'Boron' }
+  };
+
+  const base = table[tier];
+  
+  const unitCfg = getModuleConfig(tier, 'Unit');
+  const stockMultCfg = getModuleConfig(tier, 'StockMult');
+  const fusionMultCfg = getModuleConfig(tier, 'FusionMult');
+  const autoOpCfg = getModuleConfig(tier, 'AutoOp');
+  const autoFusionCfg = getModuleConfig(tier, 'AutoFusion');
+
+  return {
+    ...base,
+    number: tier,
+    initialUpgradeCost: unitCfg.baseCost,
+    upgradeCostGrowth: unitCfg.costMult,
+    initialStockMultCost: stockMultCfg.baseCost,
+    stockMultCostGrowth: stockMultCfg.costMult,
+    initialFusionMultCost: fusionMultCfg.baseCost,
+    fusionMultCostGrowth: fusionMultCfg.costMult,
+    initialAutoOpCost: autoOpCfg.baseCost,
+    autoOpCostGrowth: autoOpCfg.costMult,
+    initialAutoFusionCost: autoFusionCfg.unlockCost
   };
 }
+
+export const PERIODIC_TABLE: Record<number, ElementInfo> = {
+  get 1() { return getElementByTier(1); },
+  get 2() { return getElementByTier(2); },
+  get 3() { return getElementByTier(3); },
+  get 4() { return getElementByTier(4); },
+  get 5() { return getElementByTier(5); }
+} as any;

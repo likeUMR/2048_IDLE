@@ -25,10 +25,9 @@ export class AutoPlayer {
 
   public setFrequency(ms: number): void {
     this.interval = ms;
-    if (this.isRunning) {
-      this.stop();
-      this.start();
-    }
+    // 关键修复：不再这里调用 stop() 和 start()。
+    // 因为 scheduleNext 会在每次 tick 结束后自动读取最新的间隔。
+    // 在这里频繁重启定时器会导致 tick 永远无法触发。
   }
 
   public start(): void {
@@ -58,7 +57,18 @@ export class AutoPlayer {
   }
 
   private tick(): void {
-    if (this.engine.isOver() || !this.engine.wasLastSpawnSuccessful()) {
+    if (this.engine.isOver()) {
+      return;
+    }
+
+    // 关键修复：如果上次发块失败（由于存量不足），
+    // 自动操作不应该直接停止，而是应该持续尝试“补发”那个块。
+    if (!this.engine.wasLastSpawnSuccessful()) {
+      if (this.engine.addRandomTile()) {
+        // 补发成功！本次 tick 结束，让玩家看到新生成的块，下次 tick 将执行正常的移动。
+        return;
+      }
+      // 仍然存量不足，继续等待下一次 tick
       return;
     }
 

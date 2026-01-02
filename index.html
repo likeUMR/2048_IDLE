@@ -6,9 +6,9 @@
     <title>2048 Idle - Phase 1</title>
     <style>
       :root {
-        --game-size: 50vmin;
-        --cell-gap: 1vmin;
-        --border-radius: 0.8vmin;
+        --game-size: 40vmin;
+        --cell-gap: 0.8vmin;
+        --border-radius: 0.6vmin;
       }
       body {
         display: flex;
@@ -188,9 +188,10 @@
     <div id="global-score-container" style="display: flex; justify-content: center; align-items: baseline; gap: 1vw; margin-bottom: 1vh; padding: 1vh; background: rgba(187, 173, 160, 0.1); border-bottom: 1px solid #bbada0; width: 100%;">
       <div id="global-score" style="font-size: 2.8vh; color: #776e65; font-weight: bold;">Energy: 0</div>
       <div id="global-score-rate" style="font-size: 1.6vh; color: #776e65; opacity: 0.8; font-family: monospace;">(+0/s)</div>
-      <div class="global-controls" style="display: flex; align-items: center; gap: 1vw; margin-left: 2vw;">
+      <div class="global-controls" style="margin-top: 1vh; display: flex; justify-content: center; gap: 2vw; align-items: center;">
         <button id="upgrade-tick-rate" style="background-color: #776e65; padding: 0.4vh 1vw; font-size: 1.4vh; border-radius: 2px;">SPEED x<span id="tick-rate-val">1.00</span></button>
         <div style="font-size: 1.2vh; color: #776e65;">Cost: <span id="tick-rate-cost">500</span></div>
+        <button id="toggle-global-auto-buy" style="background-color: #776e65; padding: 0.4vh 1vw; font-size: 1.4vh; border-radius: 2px; margin-left: 1vw;">Auto Play: ON</button>
       </div>
     </div>
     <div id="viewport">
@@ -227,18 +228,18 @@
             Fusion Mult: x<span class="fusion-mult-value">1</span> (Cost: <span class="fusion-mult-cost">100</span>)
             <button class="upgrade-fusion-mult-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Upgrade</button>
           </div>
-          <div class="control-row">
-            <button class="toggle-auto" style="padding: 0.6vh 1vw; font-size: 1.2vh;">Stop Auto</button>
+          <div class="control-row stats-row auto-op-row" style="font-size: 1.3vh; color: #8f7a66;">
+            Auto Op: <span class="auto-op-value">Locked</span> (Cost: <span class="auto-op-cost">100</span>)
+            <button class="upgrade-auto-op-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Unlock</button>
+          </div>
+          <div class="control-row stats-row auto-fusion-row" style="font-size: 1.3vh; color: #8f7a66;">
+            Auto Fusion: <span class="auto-fusion-value">Locked</span> (Cost: <span class="auto-fusion-cost">100</span>)
+            <button class="upgrade-auto-fusion-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Unlock</button>
+          </div>
+          <div class="control-row automation-toggles" style="display: none; justify-content: center; gap: 0.5vw; padding-top: 0.5vh;">
+            <button class="toggle-auto" style="padding: 0.6vh 1vw; font-size: 1.2vh;">Auto Op</button>
             <button class="toggle-auto-fusion" style="padding: 0.6vh 1vw; font-size: 1.2vh;">Auto Fusion</button>
             <button class="toggle-auto-upgrade" style="padding: 0.6vh 1vw; font-size: 1.2vh;">Auto Up</button>
-          </div>
-          <div class="control-row">
-            <input type="number" class="freq-input" value="30" min="10" step="10" title="Frequency (ms)" style="width: 40px; font-size: 1.2vh; padding: 0.2vh;" />
-            <select class="strategy-select" title="Auto Strategy" style="background: #8f7a66; color: white; border: none; border-radius: var(--border-radius); padding: 0.4vh 0.8vw; font-size: 1.2vh; cursor: pointer;">
-              <option value="random">随机</option>
-              <option value="cycle">周期</option>
-              <option value="bottom-left">左下</option>
-            </select>
           </div>
         </div>
       </div>
