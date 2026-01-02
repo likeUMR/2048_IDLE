@@ -8,12 +8,16 @@ export type Direction = 'up' | 'down' | 'left' | 'right';
 export class GameEngine {
   private grid: Grid;
   private size: number = 4;
-  private score: BigNumber = { m: 0, e: 0 };
+  private energy: BigNumber = { m: 0, e: 0 };
   private stock: BigNumber = { m: 0, e: 0 };
   private totalValue: BigNumber = { m: 0, e: 0 };
   private gameOver: boolean = false;
   private tier: number;
   private element: ElementInfo;
+  private spawnExponent: number = 1; // "Unit" parameter, initial 2^1
+  private stockMultExponent: number = 0; // 2^0 = 1
+  private fusionMultExponent: number = 0; // 2^0 = 1
+  private lastSpawnSuccessful: boolean = false;
   private onStateChange: (() => void)[] = [];
 
   constructor(tier: number = 1) {
@@ -21,6 +25,79 @@ export class GameEngine {
     this.element = getElementByTier(tier);
     this.grid = new Grid(this.size);
     this.setup();
+  }
+
+  public wasLastSpawnSuccessful(): boolean {
+    return this.lastSpawnSuccessful;
+  }
+
+  public getSpawnExponent(): number {
+    return this.spawnExponent;
+  }
+
+  public getStockMultiplier(): number {
+    return Math.pow(2, this.stockMultExponent);
+  }
+
+  public getFusionMultiplier(): number {
+    return Math.pow(2, this.fusionMultExponent);
+  }
+
+  public getUpgradeCost(): BigNumber {
+    const multiplier = Math.pow(this.element.upgradeCostGrowth, this.spawnExponent - 1);
+    return BigNumberUtils.multiply(this.element.initialUpgradeCost, multiplier);
+  }
+
+  public getStockMultUpgradeCost(): BigNumber {
+    const multiplier = Math.pow(this.element.stockMultCostGrowth, this.stockMultExponent);
+    return BigNumberUtils.multiply(this.element.initialStockMultCost, multiplier);
+  }
+
+  public getFusionMultUpgradeCost(): BigNumber {
+    const multiplier = Math.pow(this.element.fusionMultCostGrowth, this.fusionMultExponent);
+    return BigNumberUtils.multiply(this.element.initialFusionMultCost, multiplier);
+  }
+
+  public upgradeUnit(): boolean {
+    const cost = this.getUpgradeCost();
+    if (BigNumberUtils.compare(this.energy, cost) >= 0) {
+      this.energy = BigNumberUtils.add(this.energy, { m: -cost.m, e: cost.e });
+      this.spawnExponent += 1;
+      this.notifyStateChange();
+      return true;
+    }
+    return false;
+  }
+
+  public upgradeStockMult(): boolean {
+    const cost = this.getStockMultUpgradeCost();
+    if (BigNumberUtils.compare(this.energy, cost) >= 0) {
+      this.energy = BigNumberUtils.add(this.energy, { m: -cost.m, e: cost.e });
+      this.stockMultExponent += 1;
+      this.notifyStateChange();
+      return true;
+    }
+    return false;
+  }
+
+  public upgradeFusionMult(): boolean {
+    const cost = this.getFusionMultUpgradeCost();
+    if (BigNumberUtils.compare(this.energy, cost) >= 0) {
+      this.energy = BigNumberUtils.add(this.energy, { m: -cost.m, e: cost.e });
+      this.fusionMultExponent += 1;
+      this.notifyStateChange();
+      return true;
+    }
+    return false;
+  }
+
+  public spendEnergy(amount: BigNumber): boolean {
+    if (BigNumberUtils.compare(this.energy, amount) >= 0) {
+      this.energy = BigNumberUtils.add(this.energy, { m: -amount.m, e: amount.e });
+      this.notifyStateChange();
+      return true;
+    }
+    return false;
   }
 
   public getTier(): number {
@@ -36,10 +113,11 @@ export class GameEngine {
     this.stock = { m: 0, e: 0 };
     this.totalValue = { m: 0, e: 0 };
     this.gameOver = false;
+    this.lastSpawnSuccessful = true; // Initial state allows auto-play
     
     // Initial state
     if (this.tier === 2) {
-      this.stock = { m: 1, e: 0 };
+      this.stock = { m: 6, e: 0 };
       this.addRandomTile();
     }
     
@@ -52,12 +130,13 @@ export class GameEngine {
     if (!keepStock) {
       this.stock = { m: 0, e: 0 };
       if (this.tier === 2) {
-        this.stock = { m: 1, e: 0 };
+        this.stock = { m: 6, e: 0 };
       }
     }
     
     this.totalValue = { m: 0, e: 0 };
     this.gameOver = false;
+    this.lastSpawnSuccessful = true; // Allow auto-play after restart
     
     // If we keep stock, we should try to spawn a tile immediately on the new empty grid
     if (this.stock.m > 0) {
@@ -70,11 +149,13 @@ export class GameEngine {
 
   public addStock(amount: BigNumber): void {
     if (amount.m === 0) return;
-    const oldStockM = this.stock.m;
-    this.stock = BigNumberUtils.add(this.stock, amount);
     
-    // If stock becomes positive from zero, try to spawn
-    if (oldStockM === 0 && this.stock.m > 0) {
+    // Apply stock multiplier
+    const multipliedAmount = BigNumberUtils.multiply(amount, this.getStockMultiplier());
+    this.stock = BigNumberUtils.add(this.stock, multipliedAmount);
+    
+    // If we are currently stuck (waiting for stock or space), try to spawn now that stock has increased
+    if (!this.lastSpawnSuccessful) {
       this.addRandomTile();
     }
     this.notifyStateChange();
@@ -88,17 +169,21 @@ export class GameEngine {
     return this.totalValue;
   }
 
-  public addRandomTile(): void {
-    if (this.stock.m >= 1 && this.grid.cellsAvailable()) {
+  public addRandomTile(): boolean {
+    const spawnValue = BigNumberUtils.fromExponent(this.spawnExponent);
+    if (BigNumberUtils.compare(this.stock, spawnValue) >= 0 && this.grid.cellsAvailable()) {
       const pos = this.grid.randomAvailableCell();
       if (pos) {
-        this.grid.insertTile(new Tile(1), pos);
-        // stock - 1
-        this.stock = BigNumberUtils.add(this.stock, { m: -1, e: 0 });
-        if (this.stock.m < 0) this.stock = { m: 0, e: 0 };
+        this.grid.insertTile(new Tile(this.spawnExponent), pos);
+        // stock - spawnValue
+        this.stock = BigNumberUtils.add(this.stock, { m: -spawnValue.m, e: spawnValue.e });
+        if (this.stock.m < 0 && this.stock.e === 0) this.stock = { m: 0, e: 0 };
         this.updateTotalValue();
+        this.lastSpawnSuccessful = true;
+        return true;
       }
     }
+    return false;
   }
 
   private updateTotalValue(): void {
@@ -118,6 +203,7 @@ export class GameEngine {
   public move(direction: Direction): boolean {
     if (this.gameOver) return false;
 
+    this.lastSpawnSuccessful = false; // Reset flag before move
     const vector = this.getVector(direction);
     const traversals = this.buildTraversals(vector);
     let moved = false;
@@ -141,11 +227,9 @@ export class GameEngine {
             this.grid.removeTile(cell);
             mergedPositions.add(`${positions.next.x},${positions.next.y}`);
             
-            // Score: classic 2048 mode - add the value of the resulting tile
-            // If two tiles with exponent x merge, they form a tile with exponent x+1
-            // Score added = 2^(exponent + 1)
+            // Energy: classic 2048 mode - add the value of the resulting tile
             const pointsToAdd = BigNumberUtils.fromExponent(exponent + 1);
-            this.score = BigNumberUtils.add(this.score, pointsToAdd);
+            this.energy = BigNumberUtils.add(this.energy, pointsToAdd);
 
             moved = true;
           } else if (positions.farthest.x !== cell.x || positions.farthest.y !== cell.y) {
@@ -247,8 +331,8 @@ export class GameEngine {
     return max;
   }
 
-  public getScore(): BigNumber {
-    return this.score;
+  public getEnergy(): BigNumber {
+    return this.energy;
   }
 
   public isOver(): boolean {
@@ -285,4 +369,3 @@ export class GameEngine {
     return false;
   }
 }
-

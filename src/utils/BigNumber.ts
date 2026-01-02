@@ -47,6 +47,35 @@ export class BigNumberUtils {
     return { m: newM, e: newE };
   }
 
+  static compare(a: BigNumber, b: BigNumber): number {
+    if (a.m === 0 && b.m === 0) return 0;
+    if (a.m === 0) return -1;
+    if (b.m === 0) return 1;
+    
+    if (a.e > b.e) return 1;
+    if (a.e < b.e) return -1;
+    if (a.m > b.m) return 1;
+    if (a.m < b.m) return -1;
+    return 0;
+  }
+
+  static multiply(a: BigNumber, factor: number): BigNumber {
+    if (a.m === 0 || factor === 0) return { m: 0, e: 0 };
+    let newM = a.m * factor;
+    let newE = a.e;
+    
+    // Normalize
+    while (Math.abs(newM) >= 10) {
+      newM /= 10;
+      newE += 1;
+    }
+    while (Math.abs(newM) < 1 && newM !== 0) {
+      newM *= 10;
+      newE -= 1;
+    }
+    return { m: newM, e: newE };
+  }
+
   static format(bn: BigNumber): string {
     if (bn.m === 0) return "0";
     if (bn.e < 6 && bn.e > -3) {

@@ -5,6 +5,50 @@ import { BigNumber, BigNumberUtils } from './utils/BigNumber';
 const viewport = document.getElementById('viewport');
 if (!viewport) throw new Error('Viewport not found');
 
+// Global Tick Rate state
+let tickRateExponent = 0;
+(window as any).globalTickRate = 1;
+
+function getTickRateUpgradeCost(): BigNumber {
+  // Cost = 500 * 10^exponent
+  return { m: 5, e: 2 + tickRateExponent };
+}
+
+function updateGlobalTickRateUI() {
+  const tickRateValEl = document.getElementById('tick-rate-val');
+  const tickRateCostEl = document.getElementById('tick-rate-cost');
+  const upgradeBtn = document.getElementById('upgrade-tick-rate') as HTMLButtonElement;
+  
+  const tickRate = Math.pow(1.125, tickRateExponent);
+  (window as any).globalTickRate = tickRate;
+  
+  if (tickRateValEl) tickRateValEl.textContent = tickRate.toFixed(2);
+  
+  const cost = getTickRateUpgradeCost();
+  if (tickRateCostEl) tickRateCostEl.textContent = BigNumberUtils.format(cost);
+  
+  const tier1Engine = pools[0].getEngine();
+  const currentEnergy = tier1Engine.getEnergy();
+  
+  if (upgradeBtn) {
+    const canAfford = BigNumberUtils.compare(currentEnergy, cost) >= 0;
+    upgradeBtn.disabled = !canAfford;
+    upgradeBtn.style.opacity = canAfford ? '1' : '0.5';
+  }
+}
+
+const upgradeBtn = document.getElementById('upgrade-tick-rate');
+if (upgradeBtn) {
+  upgradeBtn.addEventListener('click', () => {
+    const cost = getTickRateUpgradeCost();
+    const tier1Engine = pools[0].getEngine();
+    if (tier1Engine.spendEnergy(cost)) {
+      tickRateExponent++;
+      updateGlobalTickRateUI();
+    }
+  });
+}
+
 // Create multiple pools (e.g., first 5 elements)
 const pools: Pool[] = [];
 for (let i = 1; i <= 5; i++) {
@@ -18,7 +62,9 @@ pools.forEach((pool, index) => {
     // If there is a next tier board, add stock to it
     if (index < pools.length - 1) {
       const nextPool = pools[index + 1];
-      nextPool.getEngine().addStock({ m: maxExp, e: 0 });
+      const fusionMult = pool.getEngine().getFusionMultiplier();
+      const amountToAdd = maxExp * fusionMult;
+      nextPool.getEngine().addStock({ m: amountToAdd, e: 0 });
     }
   });
 });
@@ -42,10 +88,9 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-// Horizontal scroll with wheel - optimized for smoothness
+// Horizontal scroll with wheel
 viewport.addEventListener('wheel', (e) => {
   if (Math.abs(e.deltaY) > 0) {
-    // Standardize scroll speed across browsers
     const speed = 1.5;
     viewport.scrollLeft += e.deltaY * speed;
     e.preventDefault();
@@ -57,18 +102,14 @@ const scoreHistory: { timestamp: number; score: BigNumber }[] = [];
 
 function updateGlobalScoreUI() {
   const tier1Engine = pools[0].getEngine();
-  const currentScore = tier1Engine.getScore();
+  const currentEnergy = tier1Engine.getEnergy();
   const now = Date.now();
   
-  // Record current score
-  scoreHistory.push({ timestamp: now, score: currentScore });
-  
-  // Keep only last 5 seconds of history
+  scoreHistory.push({ timestamp: now, score: currentEnergy });
   while (scoreHistory.length > 0 && scoreHistory[0].timestamp < now - 5000) {
     scoreHistory.shift();
   }
   
-  // Calculate Rate: (Latest - Oldest) / TimeDelta
   let rate: BigNumber = { m: 0, e: 0 };
   if (scoreHistory.length > 1) {
     const oldest = scoreHistory[0];
@@ -76,11 +117,8 @@ function updateGlobalScoreUI() {
     const timeDelta = (latest.timestamp - oldest.timestamp) / 1000;
     
     if (timeDelta > 0) {
-      // Delta = LatestScore - OldestScore
-      const deltaScore = BigNumberUtils.add(latest.score, { m: -oldest.score.m, e: oldest.score.e });
-      // Rate = Delta / timeDelta
-      rate = { m: deltaScore.m / timeDelta, e: deltaScore.e };
-      // Normalize if m < 1 (except if 0)
+      const deltaEnergy = BigNumberUtils.add(latest.score, { m: -oldest.score.m, e: oldest.score.e });
+      rate = { m: deltaEnergy.m / timeDelta, e: deltaEnergy.e };
       if (rate.m !== 0 && Math.abs(rate.m) < 1) {
         rate.m *= 10;
         rate.e -= 1;
@@ -91,32 +129,42 @@ function updateGlobalScoreUI() {
   const globalScoreEl = document.getElementById('global-score');
   const globalRateEl = document.getElementById('global-score-rate');
   
-  if (globalScoreEl) globalScoreEl.textContent = `Total Score: ${BigNumberUtils.format(currentScore)}`;
+  if (globalScoreEl) globalScoreEl.textContent = `Total Energy: ${BigNumberUtils.format(currentEnergy)}`;
   if (globalRateEl) globalRateEl.textContent = `(+${BigNumberUtils.format(rate)}/s)`;
+  
+  updateGlobalTickRateUI();
 }
 
-// Game Loop for stock generation (1s)
-setInterval(() => {
-  for (let i = 0; i < pools.length; i++) {
-    const currentPool = pools[i];
-    const currentEngine = currentPool.getEngine();
-    
-    let rate: BigNumber = { m: 0, e: 0 };
-    if (i < pools.length - 1) {
-      const nextPool = pools[i + 1]; // Higher tier
-      rate = nextPool.getEngine().getTotalValue();
+// Game Loop for stock generation
+let lastStockTick = Date.now();
+function gameLoop() {
+  const now = Date.now();
+  const tickRate = (window as any).globalTickRate || 1;
+  const elapsed = now - lastStockTick;
+  
+  // Base interval is 1000ms. With tickRate, it's 1000/tickRate
+  if (elapsed >= 1000 / tickRate) {
+    lastStockTick = now;
+    for (let i = 0; i < pools.length; i++) {
+      const currentPool = pools[i];
+      const currentEngine = currentPool.getEngine();
+      
+      let rate: BigNumber = { m: 0, e: 0 };
+      if (i < pools.length - 1) {
+        const nextPool = pools[i + 1];
+        rate = nextPool.getEngine().getTotalValue();
+      }
+      
+      if (rate.m > 0) {
+        currentEngine.addStock(rate);
+      }
+      currentPool.updateDisplay(rate);
     }
-    
-    if (rate.m > 0) {
-      currentEngine.addStock(rate);
-    }
-    
-    // Explicitly update display with the rate we just calculated
-    currentPool.updateDisplay(rate);
   }
-}, 1000);
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
 
-// Global UI update loop (faster than 1s for smoother score rate)
 setInterval(() => {
   updateGlobalScoreUI();
 }, 200);

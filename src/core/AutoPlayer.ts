@@ -4,7 +4,7 @@ export type AutoStrategy = 'random' | 'cycle' | 'bottom-left';
 
 export class AutoPlayer {
   private engine: GameEngine;
-  private intervalId: number | null = null;
+  private timerId: any = null;
   private interval: number = 100; // ms
   private sequenceIndex: number = 0;
   private isRunning: boolean = false;
@@ -34,21 +34,31 @@ export class AutoPlayer {
   public start(): void {
     if (this.isRunning) return;
     this.isRunning = true;
-    this.intervalId = window.setInterval(() => {
-      this.tick();
-    }, this.interval);
+    this.scheduleNext();
   }
 
   public stop(): void {
-    if (this.intervalId !== null) {
-      window.clearInterval(this.intervalId);
-      this.intervalId = null;
+    if (this.timerId !== null) {
+      clearTimeout(this.timerId);
+      this.timerId = null;
     }
     this.isRunning = false;
   }
 
+  private scheduleNext(): void {
+    if (!this.isRunning) return;
+    
+    const globalTickRate = (window as any).globalTickRate || 1;
+    const adjustedInterval = Math.max(10, this.interval / globalTickRate);
+    
+    this.timerId = setTimeout(() => {
+      this.tick();
+      this.scheduleNext();
+    }, adjustedInterval);
+  }
+
   private tick(): void {
-    if (this.engine.isOver() || this.engine.getStock().m < 1) {
+    if (this.engine.isOver() || !this.engine.wasLastSpawnSuccessful()) {
       return;
     }
 
