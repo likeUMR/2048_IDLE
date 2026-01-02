@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2048 Idle - Phase 1</title>
+    <style>
+      :root {
+        --game-size: 50vmin;
+        --cell-gap: 1vmin;
+        --border-radius: 0.8vmin;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        min-height: 100vh;
+        margin: 0;
+        background-color: #faf8ef;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        overflow: hidden;
+      }
+      h1 {
+        margin: 2vh 0;
+        font-size: 4vh;
+        color: #776e65;
+      }
+      #viewport {
+        width: 100vw;
+        flex: 1;
+        overflow-x: hidden;
+        overflow-y: hidden;
+        display: flex;
+        align-items: center;
+        padding: 2vh 0;
+        scroll-behavior: auto;
+        white-space: nowrap;
+      }
+      .pool-wrapper {
+        flex: 0 0 auto;
+        margin: 0 5vw;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .pool-header {
+        margin-bottom: 1.5vh;
+        text-align: center;
+      }
+      .pool-title {
+        font-size: 2.5vh;
+        font-weight: bold;
+        color: #776e65;
+      }
+      .game-container {
+        width: var(--game-size);
+        height: var(--game-size);
+        position: relative;
+        box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        transition: box-shadow 0.2s ease, transform 0.2s ease;
+        background-color: #bbada0;
+        border-radius: var(--border-radius);
+      }
+      .pool-wrapper.active .game-container {
+        box-shadow: 0 0 25px rgba(143, 122, 102, 0.6);
+        transform: scale(1.02);
+      }
+      .grid-layer {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+      }
+      .tile-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+      }
+      .tile-symbol {
+        font-size: 4vmin;
+        font-weight: bold;
+        line-height: 1;
+      }
+      .tile-value {
+        position: absolute;
+        bottom: 0.8vh;
+        width: 100%;
+        text-align: center;
+        font-size: 1.6vmin;
+        font-weight: normal;
+        opacity: 0.9;
+      }
+      .controls {
+        margin-top: 2vh;
+        display: flex;
+        flex-direction: column;
+        gap: 0.8vh;
+        align-items: center;
+        background: rgba(255,255,255,0.7);
+        padding: 1.2vh;
+        border-radius: var(--border-radius);
+      }
+      .control-row {
+        display: flex;
+        gap: 0.8vw;
+        align-items: center;
+      }
+      button {
+        padding: 0.8vh 1.5vw;
+        font-size: 1.6vh;
+        cursor: pointer;
+        background-color: #8f7a66;
+        color: white;
+        border: none;
+        border-radius: var(--border-radius);
+        transition: opacity 0.2s;
+      }
+      button:hover {
+        opacity: 0.9;
+      }
+      input {
+        width: 60px;
+        padding: 0.4vh;
+        font-size: 1.6vh;
+      }
+      .stats-row {
+        font-size: 1.8vh;
+        color: #776e65;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>2048 Idle: Periodic Table</h1>
+    <div id="global-score-container" style="text-align: center; margin-bottom: 1vh;">
+      <div id="global-score" style="font-size: 3vh; color: #776e65; font-weight: bold;">Total Score: 0</div>
+      <div id="global-score-rate" style="font-size: 1.8vh; color: #776e65; opacity: 0.8;">(+0/s)</div>
+    </div>
+    <div id="viewport">
+      <!-- Pools will be injected here -->
+    </div>
+
+    <!-- Pool Template -->
+    <template id="pool-template">
+      <div class="pool-wrapper">
+        <div class="pool-header">
+          <div class="pool-title"></div>
+          <div class="stats-row">Total: <span class="total-value">0</span></div>
+          <div class="stats-row">Stock: <span class="stock-value">0</span> (+<span class="rate-value">0</span>/s)</div>
+        </div>
+        <div class="game-container">
+          <div class="grid-layer"></div>
+          <div class="fusion-overlay" style="display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.7); z-index: 20; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--border-radius);">
+            <div style="color: #776e65; font-size: 4vh; font-weight: bold; margin-bottom: 2vh;">临界状态</div>
+            <button class="fusion-btn-overlay" style="padding: 2vh 4vw; font-size: 3vh; background-color: #8f7a66; color: white; border: none; border-radius: 1vh; cursor: pointer;">聚变 (Fusion)</button>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="control-row">
+            <button class="toggle-auto">Stop Auto</button>
+            <button class="toggle-auto-fusion">Auto Fusion: ON</button>
+          </div>
+          <div class="control-row">
+            <input type="number" class="freq-input" value="30" min="10" step="10" title="Frequency (ms)" />
+            <select class="strategy-select" title="Auto Strategy" style="background: #8f7a66; color: white; border: none; border-radius: var(--border-radius); padding: 0.5vh 1vw; font-size: 1.6vh; cursor: pointer;">
+              <option value="random">随机策略</option>
+              <option value="cycle">周期策略</option>
+              <option value="bottom-left">左下角策略</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Tile Template -->
+    <template id="tile-template">
+      <div class="tile-inner">
+        <div class="tile-symbol"></div>
+        <div class="tile-value"></div>
+      </div>
+    </template>
+
+    <p>Scroll horizontally to see more pools. WASD affects the hovered pool.</p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
