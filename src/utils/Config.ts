@@ -13,9 +13,7 @@ export const UPGRADE_TYPES = [
 
 export interface ModuleConfig {
   unlockCost: BigNumber;
-  tierUnlockGrowth: number;
   baseCost: BigNumber;
-  tierBaseGrowth: number;
   costMult: number;
   effectBase: number;
 }
@@ -48,16 +46,24 @@ const shopConfigStorage: Record<string, ShopItemConfig> = {};
 const achievementConfigStorage: Record<string, AchievementConfig> = {};
 const tickerConfigStorage: TickerConfig[] = [];
 
-export async function loadGameConfig(): Promise<void> {
+export function resetConfigStorage(): void {
+  Object.keys(configStorage).forEach(key => delete configStorage[key]);
+  Object.keys(shopConfigStorage).forEach(key => delete shopConfigStorage[key]);
+  Object.keys(achievementConfigStorage).forEach(key => delete achievementConfigStorage[key]);
+  tickerConfigStorage.length = 0;
+}
+
+export async function loadGameConfig(basePath?: string): Promise<void> {
+  resetConfigStorage();
   await Promise.all([
-    loadBaseConfig(),
-    loadShopConfig(),
-    loadAchievementConfig(),
-    loadTickerConfig()
+    loadBaseConfig(basePath),
+    loadShopConfig(basePath),
+    loadAchievementConfig(basePath),
+    loadTickerConfig(basePath)
   ]);
 }
 
-async function loadBaseConfig(): Promise<void> {
+async function loadBaseConfig(basePath?: string): Promise<void> {
   let csvText: string;
   
   if (typeof window !== 'undefined') {
@@ -67,7 +73,8 @@ async function loadBaseConfig(): Promise<void> {
   } else {
     const fs = await import('fs');
     const path = await import('path');
-    csvText = fs.readFileSync(path.join(process.cwd(), 'public', 'game_config.csv'), 'utf-8');
+    const targetPath = basePath ? path.join(basePath, 'game_config.csv') : path.join(process.cwd(), 'public', 'game_config.csv');
+    csvText = fs.readFileSync(targetPath, 'utf-8');
   }
 
   const lines = csvText.split('\n');
@@ -80,16 +87,14 @@ async function loadBaseConfig(): Promise<void> {
     const type = cols[1];
     configStorage[`${tier}_${type}`] = {
       unlockCost: BigNumberUtils.fromNumber(parseFloat(cols[2]) || 0),
-      tierUnlockGrowth: parseFloat(cols[3]) || 1,
-      baseCost: BigNumberUtils.fromNumber(parseFloat(cols[4]) || 0),
-      tierBaseGrowth: parseFloat(cols[5]) || 1,
-      costMult: parseFloat(cols[6]) || 1,
-      effectBase: parseFloat(cols[7]) || 1
+      baseCost: BigNumberUtils.fromNumber(parseFloat(cols[3]) || 0),
+      costMult: parseFloat(cols[4]) || 1,
+      effectBase: parseFloat(cols[5]) || 1
     };
   }
 }
 
-async function loadShopConfig(): Promise<void> {
+async function loadShopConfig(basePath?: string): Promise<void> {
   let csvText: string;
   if (typeof window !== 'undefined') {
     const response = await fetch('/shop_config.csv');
@@ -98,7 +103,8 @@ async function loadShopConfig(): Promise<void> {
   } else {
     const fs = await import('fs');
     const path = await import('path');
-    csvText = fs.readFileSync(path.join(process.cwd(), 'public', 'shop_config.csv'), 'utf-8');
+    const targetPath = basePath ? path.join(basePath, 'shop_config.csv') : path.join(process.cwd(), 'public', 'shop_config.csv');
+    csvText = fs.readFileSync(targetPath, 'utf-8');
   }
 
   const lines = csvText.split('\n');
@@ -121,7 +127,7 @@ async function loadShopConfig(): Promise<void> {
   }
 }
 
-async function loadAchievementConfig(): Promise<void> {
+async function loadAchievementConfig(basePath?: string): Promise<void> {
   let csvText: string;
   if (typeof window !== 'undefined') {
     const response = await fetch('/achievements_config.csv');
@@ -130,7 +136,8 @@ async function loadAchievementConfig(): Promise<void> {
   } else {
     const fs = await import('fs');
     const path = await import('path');
-    csvText = fs.readFileSync(path.join(process.cwd(), 'public', 'achievements_config.csv'), 'utf-8');
+    const targetPath = basePath ? path.join(basePath, 'achievements_config.csv') : path.join(process.cwd(), 'public', 'achievements_config.csv');
+    csvText = fs.readFileSync(targetPath, 'utf-8');
   }
 
   const lines = csvText.split('\n');
@@ -176,7 +183,7 @@ export function getTickerConfigs(): TickerConfig[] {
   return [...tickerConfigStorage];
 }
 
-async function loadTickerConfig(): Promise<void> {
+async function loadTickerConfig(basePath?: string): Promise<void> {
   let csvText: string;
   if (typeof window !== 'undefined') {
     const response = await fetch('/ticker_config.csv');
@@ -185,7 +192,8 @@ async function loadTickerConfig(): Promise<void> {
   } else {
     const fs = await import('fs');
     const path = await import('path');
-    csvText = fs.readFileSync(path.join(process.cwd(), 'public', 'ticker_config.csv'), 'utf-8');
+    const targetPath = basePath ? path.join(basePath, 'ticker_config.csv') : path.join(process.cwd(), 'public', 'ticker_config.csv');
+    csvText = fs.readFileSync(targetPath, 'utf-8');
   }
 
   const lines = csvText.split('\n');
@@ -203,20 +211,7 @@ export function getModuleConfig(tier: number, type: string): ModuleConfig {
   // 尝试获取当前 Tier 的直接配置
   let cfg = configStorage[`${tier}_${type}`];
   
-  // 如果没有当前 Tier 的，尝试获取 Tier 1 作为基准
-  if (!cfg) {
-    cfg = configStorage[`1_${type}`];
-    if (cfg && tier > 1) {
-      // 根据 Tier 增长系数动态计算
-      return {
-        ...cfg,
-        unlockCost: BigNumberUtils.multiply(cfg.unlockCost, Math.pow(cfg.tierUnlockGrowth, tier - 1)),
-        baseCost: BigNumberUtils.multiply(cfg.baseCost, Math.pow(cfg.tierBaseGrowth, tier - 1)),
-      };
-    }
-  }
-
-  // 如果连 Tier 1 也没有，尝试 Tier 0 (全局)
+  // 如果连当前 Tier 也没有，尝试 Tier 0 (全局)
   if (!cfg) {
     cfg = configStorage[`0_${type}`];
   }
@@ -225,9 +220,7 @@ export function getModuleConfig(tier: number, type: string): ModuleConfig {
     console.warn(`Config missing for ${tier}_${type}`);
     return {
       unlockCost: { m: 0, e: 0 },
-      tierUnlockGrowth: 1,
       baseCost: { m: 0, e: 0 },
-      tierBaseGrowth: 1,
       costMult: 1,
       effectBase: 1
     };

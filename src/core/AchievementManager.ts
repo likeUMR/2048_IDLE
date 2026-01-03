@@ -57,6 +57,10 @@ export class AchievementManager {
     return AchievementManager.instance;
   }
 
+  public static resetInstance(): void {
+    AchievementManager.instance = new AchievementManager();
+  }
+
   private initAchievements() {
     const configs = getAchievementConfigs();
     this.achievements = configs.map(c => ({

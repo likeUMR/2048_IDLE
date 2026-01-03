@@ -687,7 +687,7 @@ function setupBigBangUI() {
     const isWin = document.getElementById('big-bang-title')!.textContent === 'VICTORY';
     if (isWin) {
       AchievementManager.getInstance().unlock('global_victory');
-      AchievementManager.getInstance().setModifier('globalProductionMult', 2);
+      AchievementManager.getInstance().setModifier('globalProductionMult', 1.5);
       document.getElementById('big-bang-overlay')!.style.display = 'none';
     } else {
       performBigBang();
@@ -703,7 +703,7 @@ function performBigBang() {
   if (currentMax < globalMax) (window as any).currentMaxUnlockedTier++;
   const achManager = AchievementManager.getInstance();
   const mods = achManager.getModifiers();
-  for (let t = 1; t <= currentMax - 2; t++) mods.tierStockMults[t] = (mods.tierStockMults[t] || 1) * 2;
+  for (let t = 1; t <= currentMax - 2; t++) mods.tierStockMults[t] = (mods.tierStockMults[t] || 1) * 1.5;
   (window as any).isSupercritical = false;
   sharedEnergy.value = { m: 0, e: 0 };
   tickRateExponent = 0;

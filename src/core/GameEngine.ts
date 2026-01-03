@@ -39,21 +39,24 @@ export class GameEngine {
   
   public getStockMultiplier(): number { 
     const mods = AchievementManager.getInstance().getModifiers();
-    const base = 2 + mods.stockMultBaseAdd;
+    const smCfg = getModuleConfig(this.tier, 'StockMult');
+    const base = (smCfg.effectBase || 2) + mods.stockMultBaseAdd;
     const tierMult = mods.tierStockMults[this.tier] || 1;
     return Math.pow(base, this.stockMultExponent) * mods.stockMultTotalMult * tierMult * mods.shopStockMult * mods.globalProductionMult; 
   }
 
   public getFusionMultiplier(): number { 
     const mods = AchievementManager.getInstance().getModifiers();
-    const base = 2 + mods.fusionMultBaseAdd;
+    const fmCfg = getModuleConfig(this.tier, 'FusionMult');
+    const base = (fmCfg.effectBase || 2) + mods.fusionMultBaseAdd;
     const tierFusionMult = mods.tierFusionMults[this.tier] || 1;
     return Math.pow(base, this.fusionMultExponent) * mods.fusionMultTotalMult * mods.shopFusionMult * tierFusionMult; 
   }
 
   public getUnitValue(): number {
     const mods = AchievementManager.getInstance().getModifiers();
-    const base = 2 + mods.unitBaseAdd;
+    const uCfg = getModuleConfig(this.tier, 'Unit');
+    const base = (uCfg.effectBase || 2) + mods.unitBaseAdd;
     return Math.pow(base, this.spawnExponent) * mods.unitTotalMult;
   }
 
@@ -63,7 +66,8 @@ export class GameEngine {
 
   public getAutoOpFrequency(): number {
     if (this.autoOpLevel === 0) return 0;
-    return 5 * Math.pow(1.125, this.autoOpLevel - 1);
+    const aoCfg = getModuleConfig(this.tier, 'AutoOp');
+    return 5 * Math.pow(aoCfg.effectBase || 1.125, this.autoOpLevel - 1);
   }
 
   public getUpgradeCost(): BigNumber {
@@ -271,7 +275,8 @@ export class GameEngine {
         const tile = cells[x][y];
         if (tile) {
           const mods = AchievementManager.getInstance().getModifiers();
-          const base = 2 + mods.unitBaseAdd;
+          const uCfg = getModuleConfig(this.tier, 'Unit');
+          const base = (uCfg.effectBase || 2) + mods.unitBaseAdd;
           const val = BigNumberUtils.fromNumber(Math.pow(base, tile.exponent) * mods.unitTotalMult);
           total = BigNumberUtils.add(total, val);
         }
