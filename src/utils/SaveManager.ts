@@ -16,6 +16,7 @@ export interface GameState {
   settings: {
     saveInterval: number;
   };
+  lastSaveTime: number; // For offline progress
   version: string;
 }
 

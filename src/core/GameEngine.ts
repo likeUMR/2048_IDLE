@@ -34,18 +34,21 @@ export class GameEngine {
 
   public wasLastSpawnSuccessful(): boolean { return this.lastSpawnSuccessful; }
   public getSpawnExponent(): number { return this.spawnExponent; }
+  public getStockMultExponent(): number { return this.stockMultExponent; }
+  public getFusionMultExponent(): number { return this.fusionMultExponent; }
   
   public getStockMultiplier(): number { 
     const mods = AchievementManager.getInstance().getModifiers();
     const base = 2 + mods.stockMultBaseAdd;
     const tierMult = mods.tierStockMults[this.tier] || 1;
-    return Math.pow(base, this.stockMultExponent) * mods.stockMultTotalMult * tierMult * mods.shopStockMult; 
+    return Math.pow(base, this.stockMultExponent) * mods.stockMultTotalMult * tierMult * mods.shopStockMult * mods.globalProductionMult; 
   }
 
   public getFusionMultiplier(): number { 
     const mods = AchievementManager.getInstance().getModifiers();
     const base = 2 + mods.fusionMultBaseAdd;
-    return Math.pow(base, this.fusionMultExponent) * mods.fusionMultTotalMult * mods.shopFusionMult; 
+    const tierFusionMult = mods.tierFusionMults[this.tier] || 1;
+    return Math.pow(base, this.fusionMultExponent) * mods.fusionMultTotalMult * mods.shopFusionMult * tierFusionMult; 
   }
 
   public getUnitValue(): number {
@@ -299,7 +302,7 @@ export class GameEngine {
             if (this.tier === 1) {
               const mods = AchievementManager.getInstance().getModifiers();
               const base = 2 + mods.unitBaseAdd;
-              const points = BigNumberUtils.fromNumber(Math.pow(base, tile.exponent + 1) * mods.unitTotalMult * mods.energyTotalMult);
+              const points = BigNumberUtils.fromNumber(Math.pow(base, tile.exponent + 1) * mods.unitTotalMult * mods.energyTotalMult * mods.globalProductionMult);
               this.energy.value = BigNumberUtils.add(this.energy.value, points);
             }
             moved = true;

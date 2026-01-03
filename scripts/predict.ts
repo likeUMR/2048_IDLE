@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /**
- * 宏观进度预测器 - 适配阶段7 (完整分层统计版)
+ * 宏观进度预测器 - 适配阶段8 (支持大爆炸与多维增长)
  */
 
 const STATS = {
@@ -17,8 +17,11 @@ async function simulate() {
   await loadGameConfig();
 
   // 读取全局配置
-  const maxTierCfg = getModuleConfig(0, 'MaxTier');
-  const MAX_TIER = Math.floor(maxTierCfg.baseCost.m * Math.pow(10, maxTierCfg.baseCost.e)) || 5;
+  const globalMaxCfg = getModuleConfig(0, 'GlobalMaxTier');
+  const ABSOLUTE_MAX_TIER = globalMaxCfg.baseCost.m || 5;
+  
+  const initialMaxTierCfg = getModuleConfig(0, 'InitialMaxTier');
+  let currentMaxTier = initialMaxTierCfg.baseCost.m || 3;
 
   // 读取场外模拟配置 (Tier -1)
   const simCfg = getModuleConfig(-1, 'Simulation');
@@ -29,11 +32,14 @@ async function simulate() {
   let cumulativeEnergy: BigNumber = { m: 0, e: 0 };
   let tickRateExponent = 0;
   let currentTime = 0; 
+  let isSupercritical = false;
+  let bigBangCount = 0;
+  const tierStockMults: Record<number, number> = {};
 
   interface BoardState {
     tier: number;
     stock: BigNumber;
-    cumStock: BigNumber; // 累计获得的存量
+    cumStock: BigNumber;
     fusionCount: number; 
     totalValue: BigNumber;
     unitExp: number;
@@ -46,21 +52,25 @@ async function simulate() {
   }
 
   const boards: BoardState[] = [];
-  for (let i = 1; i <= MAX_TIER; i++) {
+  function addBoard(tier: number) {
     boards.push({
-      tier: i,
-      stock: i === 2 ? { m: 6, e: 0 } : { m: 0, e: 0 },
-      cumStock: i === 2 ? { m: 6, e: 0 } : { m: 0, e: 0 },
+      tier: tier,
+      stock: tier === 2 ? { m: 6, e: 0 } : { m: 0, e: 0 },
+      cumStock: tier === 2 ? { m: 6, e: 0 } : { m: 0, e: 0 },
       fusionCount: 0,
-      totalValue: i === 2 ? { m: 2, e: 0 } : { m: 0, e: 0 },
+      totalValue: tier === 2 ? { m: 2, e: 0 } : { m: 0, e: 0 },
       unitExp: 1,
       stockMultExp: 0,
       fusionMultExp: 0,
       autoOpLevel: 0,
       autoFusionLevel: 0,
       stepsTowardFusion: 0,
-      hasInitialTile: i === 2
+      hasInitialTile: tier === 2
     });
+  }
+
+  for (let i = 1; i <= currentMaxTier; i++) {
+    addBoard(i);
   }
 
   function getUnitCost(tier: number, unitExp: number): BigNumber {
@@ -97,18 +107,18 @@ async function simulate() {
   let currentInterval = initialInterval;
 
   const csvRows: string[] = [];
-  // 动态生成 Header
-  let header = 'Time(s),Energy,TotalGain,TickRate';
-  for (let i = 1; i <= MAX_TIER; i++) {
-    header += `,T${i}_CumStock,T${i}_Stock,T${i}_Fusions`;
+  // 初始 Header (随着大爆炸会动态变长，但为了 CSV 兼容性，我们先预留足够的位置或者采用固定 Tiers)
+  let header = 'Time(s),Energy,TotalGain,TickRate,MaxTier,BigBangs';
+  for (let i = 1; i <= ABSOLUTE_MAX_TIER; i++) {
+    header += `,T${i}_Stock,T${i}_Fusions`;
   }
   csvRows.push(header);
 
-  console.log(`[Simulator] Starting simulation for ${MAX_TIER} tiers...`);
+  console.log(`[Simulator] Starting simulation... Max possible tier: ${ABSOLUTE_MAX_TIER}`);
 
   try {
-    // 模拟直到最高阶棋盘完成第一次聚变
-    while (currentTime < 86400 * 30 && boards[MAX_TIER - 1].fusionCount === 0) { 
+    // 模拟直到最终阶大爆炸或达到 30 天
+    while (currentTime < 86400 * 30 && bigBangCount < (ABSOLUTE_MAX_TIER - currentMaxTier + 1)) { 
       const tickRateCfg = getModuleConfig(0, 'TickRate');
       const tickRate = Math.pow(tickRateCfg.effectBase, tickRateExponent);
 
@@ -118,13 +128,13 @@ async function simulate() {
         if (i < boards.length - 1) {
           const nextBoard = boards[i + 1];
           let sourceValue = nextBoard.totalValue;
-          // Tier 2 初始保底
           if (nextBoard.tier === 2 && BigNumberUtils.compare(sourceValue, { m: 2, e: 0 }) < 0 && (nextBoard.hasInitialTile || nextBoard.stock.m > 0)) {
             sourceValue = { m: 2, e: 0 };
           }
           
           const stockMultCfg = getModuleConfig(b.tier, 'StockMult');
-          const baseRate = BigNumberUtils.multiply(sourceValue, Math.pow(stockMultCfg.effectBase, b.stockMultExp));
+          const tMult = tierStockMults[b.tier] || 1;
+          const baseRate = BigNumberUtils.multiply(sourceValue, Math.pow(stockMultCfg.effectBase, b.stockMultExp) * tMult);
           const amountToAdd = BigNumberUtils.multiply(baseRate, tickRate * STEP_SIZE);
           
           if (amountToAdd.m > 0) {
@@ -140,8 +150,6 @@ async function simulate() {
         const autoOpCfg = getModuleConfig(b.tier, 'AutoOp');
         const unitCfg = getModuleConfig(b.tier, 'Unit');
         
-        // 自动操作：即使没有显式解锁，只要全局开启了 Auto Play (模拟器默认开启)
-        // 频率至少按 1 级计算
         const level = Math.max(1, b.autoOpLevel);
         const freq = 5 * Math.pow(autoOpCfg.effectBase, level - 1) * tickRate;
         const unitValue = Math.pow(unitCfg.effectBase, b.unitExp);
@@ -150,9 +158,7 @@ async function simulate() {
         const maxMovesFromFreq = freq * STEP_SIZE;
         let actualMoves = 0;
         
-        // 只有存量足够产生至少一个 Unit 值的 Tile 时才进行操作
         if (BigNumberUtils.compare(b.stock, unitBN) >= 0) {
-          // 优化大数计算
           if (b.stock.e - unitBN.e > 12) {
             actualMoves = maxMovesFromFreq;
           } else {
@@ -176,12 +182,11 @@ async function simulate() {
             b.stepsTowardFusion += actualMoves;
             b.hasInitialTile = true;
           }
-          // 棋盘总量更新：用于提供给下一阶的存量增长基数
           b.totalValue = BigNumberUtils.multiply(unitBN, 8);
         }
 
-        // 检查聚变条件
-        if (b.stepsTowardFusion >= STATS.AVG_STEPS_TO_FUSION) {
+        // 检查聚变条件 (Supercritical 状态下不触发常规聚变)
+        if (!isSupercritical && b.stepsTowardFusion >= STATS.AVG_STEPS_TO_FUSION) {
           const fusions = Math.floor(b.stepsTowardFusion / STATS.AVG_STEPS_TO_FUSION);
           b.stepsTowardFusion %= STATS.AVG_STEPS_TO_FUSION;
           b.fusionCount += fusions;
@@ -194,38 +199,71 @@ async function simulate() {
             boards[i+1].stock = BigNumberUtils.add(boards[i+1].stock, fusionYield);
             boards[i+1].cumStock = BigNumberUtils.add(boards[i+1].cumStock, fusionYield);
           }
-          // 聚变后状态重置
           b.totalValue = { m: 0, e: 0 };
           b.hasInitialTile = false;
-          // 如果聚变后仍有存量，立即补发 Tile 维持产出
           if (BigNumberUtils.compare(b.stock, unitBN) >= 0) {
             b.hasInitialTile = true;
             b.totalValue = BigNumberUtils.multiply(unitBN, 8);
           }
+
+          // 触发临界状态检查
+          if (b.tier === currentMaxTier) {
+            isSupercritical = true;
+            console.log(`[Time: ${currentTime}s] Tier ${currentMaxTier} reached criticality!`);
+          }
         }
       }
 
-      // 3. 贪婪自动购买
+      // 3. 大爆炸检查
+      if (isSupercritical) {
+        const allReady = boards.every(b => b.stepsTowardFusion >= STATS.AVG_STEPS_TO_FUSION);
+        if (allReady) {
+          bigBangCount++;
+          console.log(`[Time: ${currentTime}s] BIG BANG #${bigBangCount}! Unlocking Tier ${currentMaxTier + 1}`);
+          
+          // 大爆炸效果
+          for (let t = 1; t <= currentMaxTier - 2; t++) {
+            tierStockMults[t] = (tierStockMults[t] || 1) * 2;
+          }
+          currentMaxTier++;
+          isSupercritical = false;
+          totalEnergy = { m: 0, e: 0 };
+          tickRateExponent = 0;
+          
+          // 重置所有棋盘
+          boards.forEach(b => {
+            b.stock = b.tier === 2 ? { m: 6, e: 0 } : { m: 0, e: 0 };
+            b.stepsTowardFusion = 0;
+            b.totalValue = b.tier === 2 ? { m: 2, e: 0 } : { m: 0, e: 0 };
+            b.hasInitialTile = b.tier === 2;
+          });
+          
+          // 如果还没到绝对上限，增加新棋盘
+          if (currentMaxTier <= ABSOLUTE_MAX_TIER && boards.length < currentMaxTier) {
+            addBoard(currentMaxTier);
+          }
+        }
+      }
+
+      // 4. 贪婪自动购买
       let bought = true;
       while (bought) {
         bought = false;
         let cheapest: BigNumber = { m: 9, e: 999 };
         let action: (() => void) | null = null;
 
-        // Tick Rate 升级
         const trCost = getTickRateCost(tickRateExponent);
         if (BigNumberUtils.compare(cheapest, trCost) > 0) { cheapest = trCost; action = () => { totalEnergy = BigNumberUtils.add(totalEnergy, { m: -trCost.m, e: trCost.e }); tickRateExponent++; }; }
 
         for (const b of boards) {
-          // Unit 升级策略：只有当产出能支撑 50 次移动时才升级，防止死锁
+          if (isSupercritical && b.stepsTowardFusion >= STATS.AVG_STEPS_TO_FUSION) continue;
+
           const uCost = getUnitCost(b.tier, b.unitExp);
           const unitValue = Math.pow(getModuleConfig(b.tier, 'Unit').effectBase, b.unitExp);
           const unitBN = BigNumberUtils.fromNumber(unitValue);
           const canAffordUnitUpgrade = BigNumberUtils.compare(b.stock, BigNumberUtils.multiply(unitBN, 50)) > 0;
 
           if (canAffordUnitUpgrade && BigNumberUtils.compare(cheapest, uCost) > 0) { cheapest = uCost; action = () => { totalEnergy = BigNumberUtils.add(totalEnergy, { m: -uCost.m, e: uCost.e }); b.unitExp++; }; }
-          
-          // 其他升级
           const sCost = getStockMultCost(b.tier, b.stockMultExp);
           if (BigNumberUtils.compare(cheapest, sCost) > 0) { cheapest = sCost; action = () => { totalEnergy = BigNumberUtils.add(totalEnergy, { m: -sCost.m, e: sCost.e }); b.stockMultExp++; }; }
           const fCost = getFusionMultCost(b.tier, b.fusionMultExp);
@@ -233,7 +271,7 @@ async function simulate() {
           const opCost = getAutoOpCost(b.tier, b.autoOpLevel);
           if (BigNumberUtils.compare(cheapest, opCost) > 0) { cheapest = opCost; action = () => { totalEnergy = BigNumberUtils.add(totalEnergy, { m: -opCost.m, e: opCost.e }); b.autoOpLevel++; }; }
           
-          if (b.autoFusionLevel === 0) {
+          if (b.autoFusionLevel === 0 && b.tier < currentMaxTier) {
             const afCost = getAutoFusionCost(b.tier);
             if (BigNumberUtils.compare(cheapest, afCost) > 0) { cheapest = afCost; action = () => { totalEnergy = BigNumberUtils.add(totalEnergy, { m: -afCost.m, e: afCost.e }); b.autoFusionLevel = 1; }; }
           }
@@ -244,9 +282,14 @@ async function simulate() {
       // 日志记录
       if (currentTime >= nextLogTime) {
         const trVal = Math.pow(getModuleConfig(0, 'TickRate').effectBase, tickRateExponent);
-        let row = `${currentTime.toFixed(0)},${BigNumberUtils.format(totalEnergy)},${BigNumberUtils.format(cumulativeEnergy)},${trVal.toFixed(2)}`;
-        for (const b of boards) {
-          row += `,${BigNumberUtils.format(b.cumStock)},${BigNumberUtils.format(b.stock)},${b.fusionCount}`;
+        let row = `${currentTime.toFixed(0)},${BigNumberUtils.format(totalEnergy)},${BigNumberUtils.format(cumulativeEnergy)},${trVal.toFixed(2)},${currentMaxTier},${bigBangCount}`;
+        for (let i = 1; i <= ABSOLUTE_MAX_TIER; i++) {
+          const b = boards.find(board => board.tier === i);
+          if (b) {
+            row += `,${BigNumberUtils.format(b.stock)},${b.fusionCount}`;
+          } else {
+            row += `,0,0`;
+          }
         }
         csvRows.push(row);
         nextLogTime += currentInterval;
@@ -258,9 +301,9 @@ async function simulate() {
     console.error(`[Simulator] CRITICAL ERROR:`, e);
   }
 
-  const outputPath = path.join(process.cwd(), 'simulation_phase7.csv');
+  const outputPath = path.join(process.cwd(), 'simulation_phase8.csv');
   fs.writeFileSync(outputPath, csvRows.join('\n'));
-  console.log(`\n[Done] Results saved to: ${outputPath} (Simulated ${currentTime}s, T${MAX_TIER} Fusions: ${boards[MAX_TIER-1].fusionCount})`);
+  console.log(`\n[Done] Results saved to: ${outputPath} (Simulated ${currentTime}s, Big Bangs: ${bigBangCount})`);
 }
 
 simulate();

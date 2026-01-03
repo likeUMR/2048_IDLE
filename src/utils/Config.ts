@@ -31,13 +31,29 @@ export interface ShopItemConfig {
   valuePerLevel: number;
 }
 
+export interface AchievementConfig {
+  id: string;
+  name: string;
+  description: string;
+  isStarred: boolean;
+  bonusText: string;
+}
+
+export interface TickerConfig {
+  message: string;
+}
+
 const configStorage: Record<string, ModuleConfig> = {};
 const shopConfigStorage: Record<string, ShopItemConfig> = {};
+const achievementConfigStorage: Record<string, AchievementConfig> = {};
+const tickerConfigStorage: TickerConfig[] = [];
 
 export async function loadGameConfig(): Promise<void> {
   await Promise.all([
     loadBaseConfig(),
-    loadShopConfig()
+    loadShopConfig(),
+    loadAchievementConfig(),
+    loadTickerConfig()
   ]);
 }
 
@@ -105,8 +121,82 @@ async function loadShopConfig(): Promise<void> {
   }
 }
 
+async function loadAchievementConfig(): Promise<void> {
+  let csvText: string;
+  if (typeof window !== 'undefined') {
+    const response = await fetch('/achievements_config.csv');
+    if (!response.ok) throw new Error('Failed to load achievements_config.csv');
+    csvText = await response.text();
+  } else {
+    const fs = await import('fs');
+    const path = await import('path');
+    csvText = fs.readFileSync(path.join(process.cwd(), 'public', 'achievements_config.csv'), 'utf-8');
+  }
+
+  const lines = csvText.split('\n');
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    // Improved CSV parsing to handle commas within quoted fields
+    const cols: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let char of line) {
+      if (char === '"') inQuotes = !inQuotes;
+      else if (char === ',' && !inQuotes) {
+        cols.push(current);
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    cols.push(current);
+
+    if (cols.length < 5) continue;
+    const id = cols[0];
+    achievementConfigStorage[id] = {
+      id,
+      name: cols[1],
+      description: cols[2],
+      isStarred: cols[3].toLowerCase() === 'true',
+      bonusText: cols[4]
+    };
+  }
+}
+
 export function getShopConfig(): ShopItemConfig[] {
   return Object.values(shopConfigStorage);
+}
+
+export function getAchievementConfigs(): AchievementConfig[] {
+  return Object.values(achievementConfigStorage);
+}
+
+export function getTickerConfigs(): TickerConfig[] {
+  return [...tickerConfigStorage];
+}
+
+async function loadTickerConfig(): Promise<void> {
+  let csvText: string;
+  if (typeof window !== 'undefined') {
+    const response = await fetch('/ticker_config.csv');
+    if (!response.ok) throw new Error('Failed to load ticker_config.csv');
+    csvText = await response.text();
+  } else {
+    const fs = await import('fs');
+    const path = await import('path');
+    csvText = fs.readFileSync(path.join(process.cwd(), 'public', 'ticker_config.csv'), 'utf-8');
+  }
+
+  const lines = csvText.split('\n');
+  tickerConfigStorage.length = 0;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    // Basic CSV parse (handles quotes)
+    const message = line.replace(/^"|"$/g, '').replace(/""/g, '"');
+    tickerConfigStorage.push({ message });
+  }
 }
 
 export function getModuleConfig(tier: number, type: string): ModuleConfig {

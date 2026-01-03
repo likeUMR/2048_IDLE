@@ -23,7 +23,9 @@ export function getElementByTier(tier: number): ElementInfo {
     2: { symbol: 'He', name: 'Helium' },
     3: { symbol: 'Li', name: 'Lithium' },
     4: { symbol: 'Be', name: 'Beryllium' },
-    5: { symbol: 'B', name: 'Boron' }
+    5: { symbol: 'B', name: 'Boron' },
+    6: { symbol: 'C', name: 'Carbon' },
+    7: { symbol: 'N', name: 'Nitrogen' }
   };
 
   const base = table[tier];
@@ -56,5 +58,7 @@ export const PERIODIC_TABLE: Record<number, ElementInfo> = {
   get 2() { return getElementByTier(2); },
   get 3() { return getElementByTier(3); },
   get 4() { return getElementByTier(4); },
-  get 5() { return getElementByTier(5); }
+  get 5() { return getElementByTier(5); },
+  get 6() { return getElementByTier(6); },
+  get 7() { return getElementByTier(7); }
 } as any;

@@ -9,22 +9,24 @@
         --game-size: 40vmin;
         --cell-gap: 0.8vmin;
         --border-radius: 0.6vmin;
+        --control-width: 42vmin;
       }
       body {
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: flex-start;
-        min-height: 100vh;
+        height: 100vh; /* Fixed height */
         margin: 0;
         background-color: #faf8ef;
         font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        overflow-x: hidden;
+        overflow: hidden; /* Prevent whole body scroll */
       }
       h1 {
-        margin: 1vh 0;
-        font-size: 3.6vh;
+        margin: 0.5vh 0;
+        font-size: 2.4vh;
         color: #776e65;
+        flex-shrink: 0;
       }
       #viewport {
         width: 100vw;
@@ -33,17 +35,18 @@
         overflow-y: hidden;
         display: flex;
         align-items: flex-start;
-        padding: 1vh 0;
+        padding: 0 0 1vh 0;
         scroll-behavior: auto;
         white-space: nowrap;
       }
       .pool-wrapper {
         flex: 0 0 auto;
-        margin: 0 5vw;
+        margin: 0 4vw;
         display: flex;
         flex-direction: column;
         align-items: center;
-        padding-top: 2vh;
+        padding: 0.5vh 0 1vh 0;
+        width: var(--control-width); /* Consistent width across all boards */
       }
       .pool-header {
         margin-bottom: 0.5vh;
@@ -62,7 +65,7 @@
         transition: box-shadow 0.2s ease, transform 0.2s ease;
         background-color: #bbada0;
         border-radius: var(--border-radius);
-        margin-bottom: 1.5vh;
+        margin-bottom: 1vh;
       }
       .pool-wrapper.active .game-container {
         box-shadow: 0 0 25px rgba(143, 122, 102, 0.6);
@@ -98,7 +101,7 @@
         opacity: 0.9;
       }
       .controls {
-        margin-top: 1.5vh;
+        margin-top: 0.5vh;
         width: 100%;
         display: flex;
         flex-direction: column;
@@ -106,10 +109,10 @@
       }
       .control-row {
         display: grid;
-        grid-template-columns: 9vh 7vh 9vh 1fr;
+        grid-template-columns: 2.5fr 1fr 1.5fr 2fr; /* Relative columns for better scaling */
         align-items: center;
         width: 100%;
-        padding: 0.5vh 0.5vw;
+        padding: 0.4vh 0.5vw;
         box-sizing: border-box;
         border-bottom: 1px solid rgba(187, 173, 160, 0.2);
         gap: 0.5vw;
@@ -121,32 +124,34 @@
         background-color: rgba(187, 173, 160, 0.15);
       }
       .row-name {
-        font-size: 1.5vh;
+        font-size: 1.6vh;
         color: #776e65;
         font-weight: bold;
         text-align: left;
         white-space: nowrap;
         overflow: hidden;
-        text-overflow: ellipsis;
+        text-overflow: ellipsis; /* Handle long names */
       }
       .row-val {
-        font-size: 1.5vh;
+        font-size: 1.6vh;
         color: #8f7a66;
         text-align: right;
       }
       .row-cost {
-        font-size: 1.4vh;
+        font-size: 1.5vh;
         color: #8f7a66;
         text-align: right;
+        font-weight: bold;
       }
       .row-btn-cell {
         display: flex;
         justify-content: flex-end;
       }
       .upgrade-btn-small {
-        padding: 0.4vh 0.6vw;
-        font-size: 1.3vh;
-        min-width: 7vw;
+        padding: 0.5vh 0.2vw;
+        font-size: 1.4vh;
+        width: 100%;
+        text-align: center;
       }
       button {
         padding: 0.6vh 1.2vw;
@@ -155,11 +160,11 @@
         background-color: #8f7a66;
         color: white;
         border: none;
-        border-radius: 2px;
+        border-radius: 0.4vh; /* Relative border radius */
         transition: all 0.1s;
       }
       button.row-btn {
-        width: 14vw;
+        width: 100%; /* Fill the cell */
         height: 3.8vh;
         display: flex;
         flex-direction: column;
@@ -182,16 +187,16 @@
         background-color: #4CAF50;
       }
       input {
-        width: 45px;
+        width: 6vh; /* Relative width */
         padding: 0.2vh;
         font-size: 1.2vh;
         border: 1px solid #bbada0;
-        border-radius: 2px;
+        border-radius: 0.2vh;
       }
       select {
         padding: 0.4vh;
         font-size: 1.2vh;
-        border-radius: 2px;
+        border-radius: 0.2vh;
       }
       .stats-row {
         font-size: 1.8vh;
@@ -202,14 +207,13 @@
       .tabs-container {
         display: flex;
         justify-content: center;
-        gap: 2px;
+        gap: 0.2vw;
         background-color: #bbada0;
-        padding: 4px 0;
+        padding: 0.5vh 0;
         width: 100%;
-        position: fixed;
-        bottom: 0;
         z-index: 100;
-        border-top: 2px solid #776e65;
+        border-top: 0.2vh solid #776e65;
+        flex-shrink: 0;
       }
       .tab-btn {
         background-color: #8f7a66;
@@ -231,21 +235,28 @@
       .tab-btn.active {
         background-color: #776e65;
         color: #ffffff;
-        outline: 2px solid #5d544c;
+        outline: 0.2vh solid #5d544c;
         z-index: 1;
       }
       .page {
         display: none;
         width: 100%;
         flex: 1;
-        overflow-y: auto;
         overflow-x: hidden;
-        padding-bottom: 10vh; /* Space for tabs */
       }
       .page.active {
         display: flex;
         flex-direction: column;
         align-items: center;
+      }
+      #page-elements.active {
+        overflow-y: hidden;
+      }
+      #page-achievements.active,
+      #page-technologies.active,
+      #page-shop.active,
+      #page-settings.active {
+        overflow-y: auto;
       }
       .placeholder-content {
         margin-top: 10vh;
@@ -274,17 +285,26 @@
     </style>
   </head>
   <body>
-    <h1>2048 Idle: Periodic Table</h1>
-    <div id="global-score-container" style="display: flex; justify-content: center; align-items: baseline; gap: 1vw; margin-bottom: 1vh; padding: 1vh; background: rgba(187, 173, 160, 0.1); border-bottom: 1px solid #bbada0; width: 100%; box-sizing: border-box;">
-      <div id="global-score" style="font-size: 2.8vh; color: #776e65; font-weight: bold;">Energy: 0</div>
-      <div id="global-score-rate" style="font-size: 1.6vh; color: #776e65; opacity: 0.8; font-family: monospace;">(+0/s)</div>
-      <div class="global-controls" style="margin-top: 1vh; display: flex; justify-content: center; gap: 2vw; align-items: center;">
-        <button id="upgrade-tick-rate" style="background-color: #776e65; padding: 0.4vh 1vw; font-size: 1.4vh; border-radius: 2px;">SPEED x<span id="tick-rate-val">1.00</span></button>
-        <div style="font-size: 1.2vh; color: #776e65;">Cost: <span id="tick-rate-cost">500</span></div>
-        <button id="toggle-global-auto-buy" style="background-color: #776e65; padding: 0.4vh 1vw; font-size: 1.4vh; border-radius: 2px; margin-left: 1vw;">Auto Play: ON</button>
+    <div id="ticker-container" style="width: 100%; height: 3vh; background: #fdfcf7; color: #776e65; overflow: hidden; position: relative; display: flex; align-items: center; border-bottom: 1px solid rgba(187, 173, 160, 0.4); flex-shrink: 0;">
+      <div id="ticker-content" style="white-space: nowrap; position: absolute; will-change: transform; font-size: 1.4vh; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-weight: 500;">
+        Loading cosmic data...
       </div>
     </div>
+    <div id="global-score-container" style="display: flex; flex-direction: column; align-items: center; gap: 0.1vh; margin-bottom: 0.2vh; padding: 0.2vh 0 0.8vh 0; background: rgba(187, 173, 160, 0.05); border-bottom: 1px solid #bbada0; width: 100%; box-sizing: border-box; flex-shrink: 0; text-align: center;">
+      <div style="font-size: 1.8vh; color: #776e65;">You have <span id="global-score" style="font-size: 3vh; color: #444; font-weight: bold; margin: 0 0.5vw;">0</span> Energy.</div>
+      <div style="font-size: 1.4vh; color: #776e65;">You are getting <span id="global-score-rate" style="font-weight: bold; color: #8f7a66;">0</span> Energy per second.</div>
+    </div>
     <div id="page-elements" class="page active">
+      <div class="elements-controls" style="display: flex; justify-content: center; gap: 1vw; align-items: center; padding: 1.2vh 0 0.2vh 0; width: 100%; flex-shrink: 0;">
+        <button id="upgrade-tick-rate" style="background-color: #f9f6f2; color: #776e65; border: 1px solid #776e65; padding: 0.3vh 1.5vw; font-size: 1.3vh; border-radius: 4px; font-weight: bold; min-width: 20vw; transition: all 0.1s; line-height: 1.2;">
+          Tickspeed Cost: <span id="tick-rate-cost">500</span>
+          <br>
+          <span style="font-size: 1.1vh; opacity: 0.8;">(Current: x<span id="tick-rate-val">1.00</span>)</span>
+        </button>
+        <button id="toggle-global-auto-buy" style="background-color: #f9f6f2; color: #776e65; border: 1px solid #776e65; padding: 0.4vh 1.5vw; font-size: 1.3vh; border-radius: 4px; font-weight: bold; transition: all 0.1s;">
+          Auto Play: ON
+        </button>
+      </div>
       <div id="viewport">
         <!-- Pools will be injected here -->
       </div>
@@ -299,43 +319,43 @@
     </div>
 
     <div id="page-shop" class="page">
-      <div style="width: 90%; max-width: 800px; margin: 2vh auto;">
-        <div style="background: rgba(187, 173, 160, 0.1); padding: 3vh; border-radius: 8px; margin-bottom: 3vh; text-align: center;">
+      <div style="width: 95%; max-width: 120vh; margin: 2vh auto;">
+        <div style="background: rgba(187, 173, 160, 0.1); padding: 3vh; border-radius: 1vh; margin-bottom: 3vh; text-align: center;">
           <h2 style="color: #776e65; margin-bottom: 1vh;">FTL Shop</h2>
           <div style="font-size: 3vh; color: #8f7a66; font-weight: bold; margin-bottom: 2vh;">
             You have <span id="ftl-coins-val" style="color: #e24c4c;">0</span> FTL Coins
           </div>
-          <button id="watch-ad-btn" style="background-color: #776e65; padding: 1.5vh 3vw; font-size: 2vh; border-radius: 4px; border: none; color: white; cursor: pointer; transition: transform 0.1s;" onmousedown="this.style.transform='scale(0.95)'" onmouseup="this.style.transform='scale(1)'">
+          <button id="watch-ad-btn" style="background-color: #776e65; padding: 1.5vh 3vw; font-size: 2vh; border-radius: 0.5vh; border: none; color: white; cursor: pointer; transition: transform 0.1s;" onmousedown="this.style.transform='scale(0.95)'" onmouseup="this.style.transform='scale(1)'">
             Watch Ad (+10 FTL Coins)
           </button>
         </div>
 
-        <div id="shop-items-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 2vh;">
+        <div id="shop-items-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(35vh, 80vw), 1fr)); gap: 2vh;">
           <!-- Shop items will be injected here -->
         </div>
       </div>
     </div>
 
     <div id="page-settings" class="page">
-      <div style="width: 90%; max-width: 600px; margin: 5vh auto; background: rgba(187, 173, 160, 0.1); padding: 4vh; border-radius: 8px;">
+      <div style="width: 90%; max-width: 80vh; margin: 5vh auto; background: rgba(187, 173, 160, 0.1); padding: 4vh; border-radius: 1vh;">
         <h2 style="color: #776e65; text-align: center; margin-bottom: 4vh;">Settings</h2>
         
         <div style="margin-bottom: 4vh;">
           <label style="display: block; color: #776e65; font-weight: bold; margin-bottom: 1vh;">Save Interval (seconds):</label>
           <div style="display: flex; align-items: center; gap: 1vw;">
-            <input type="number" id="save-interval-input" min="5" max="300" value="30" style="flex: 1; padding: 1vh; font-size: 1.8vh; border: 2px solid #bbada0; border-radius: 4px;">
+            <input type="number" id="save-interval-input" min="5" max="300" value="30" style="flex: 1; padding: 1vh; font-size: 1.8vh; border: 0.2vh solid #bbada0; border-radius: 0.5vh;">
             <button id="save-settings-btn" style="background-color: #8f7a66; padding: 1vh 2vw;">Apply</button>
           </div>
-          <div style="margin-top: 2vh; background: rgba(143, 122, 102, 0.1); padding: 1.5vh; border-radius: 4px; display: flex; justify-content: space-between; align-items: center;">
+          <div style="margin-top: 2vh; background: rgba(143, 122, 102, 0.1); padding: 1.5vh; border-radius: 0.5vh; display: flex; justify-content: space-between; align-items: center;">
             <span style="color: #776e65; font-weight: bold;">Next Autosave in:</span>
             <span id="save-countdown" style="color: #e24c4c; font-size: 2.2vh; font-weight: bold;">30s</span>
           </div>
           <p style="font-size: 1.4vh; color: #8f7a66; margin-top: 1vh;">Automatic saving occurs every X seconds. (Min: 5s, Max: 300s)</p>
         </div>
 
-        <div style="border-top: 1px solid #bbada0; padding-top: 4vh; margin-top: 4vh;">
+        <div style="border-top: 0.1vh solid #bbada0; padding-top: 4vh; margin-top: 4vh;">
           <h3 style="color: #e24c4c; margin-bottom: 2vh;">Danger Zone</h3>
-          <button id="delete-save-btn" style="background-color: #e24c4c; width: 100%; padding: 2vh; font-size: 2vh; border-radius: 4px;">DELETE SAVE & RESET GAME</button>
+          <button id="delete-save-btn" style="background-color: #e24c4c; width: 100%; padding: 2vh; font-size: 2vh; border-radius: 0.5vh;">DELETE SAVE & RESET GAME</button>
           <p style="font-size: 1.4vh; color: #8f7a66; margin-top: 1vh; text-align: center;">This will permanently delete all your progress and achievements.</p>
         </div>
       </div>
@@ -420,6 +440,44 @@
         <div class="tile-value"></div>
       </div>
     </template>
+
+    <div id="offline-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 5000; flex-direction: column; align-items: center; justify-content: center; color: #333; text-align: center; font-family: 'Segoe UI', sans-serif;">
+      <!-- Card Container -->
+      <div style="background: #fdfcf7; border: 0.2vh solid #8f7a66; padding: 2.5vh 3vw; border-radius: 1vh; box-shadow: 0 0.5vh 1.5vh rgba(0,0,0,0.3); width: 80%; max-width: 60vh; position: relative;">
+        <h2 id="offline-title" style="font-size: 2.8vh; margin-top: 0; margin-bottom: 1.5vh; color: #776e65; font-weight: bold;">Offline Progress</h2>
+        
+        <div id="offline-progress-container">
+          <p id="offline-desc" style="font-size: 1.6vh; line-height: 1.4; color: #776e65; margin-bottom: 2vh;">
+            Calculating resources gained while you were away...
+          </p>
+
+          <div style="background: rgba(187, 173, 160, 0.1); padding: 1.5vh; border-radius: 0.5vh; margin-bottom: 2vh;">
+            <div id="offline-tick-stats" style="font-size: 1.8vh; margin-bottom: 0.5vh; color: #776e65;">
+              Ticks: <span id="offline-current-ticks" style="font-weight: bold;">0</span> / <span id="offline-total-ticks">0</span>
+            </div>
+            <div id="offline-time-stats" style="font-size: 1.8vh; color: #776e65;">
+              Remaining: <span id="offline-time-remaining" style="font-weight: bold; color: #e24c4c;">0.00</span>s
+            </div>
+          </div>
+
+          <div style="width: 100%; height: 2vh; background: #eee4da; border-radius: 1vh; margin-bottom: 2.5vh; overflow: hidden; border: 0.1vh solid #bbada0;">
+            <div id="offline-progress-bar" style="width: 0%; height: 100%; background: #8f7a66; transition: width 0.1s;"></div>
+          </div>
+
+          <div style="display: flex; gap: 1vw; justify-content: center;">
+            <button id="offline-speed-up-btn" style="background: #8f7a66; border: none; color: white; padding: 1vh 2vw; font-size: 1.6vh; cursor: pointer; border-radius: 0.5vh; font-weight: bold; flex: 1;">Speed up</button>
+            <button id="offline-skip-btn" style="background: #776e65; border: none; color: white; padding: 1vh 2vw; font-size: 1.6vh; cursor: pointer; border-radius: 0.5vh; font-weight: bold; flex: 1;">SKIP</button>
+          </div>
+        </div>
+
+        <!-- Result View -->
+        <div id="offline-result-container" style="display: none; flex-direction: column; align-items: center; gap: 1.5vh;">
+           <p id="offline-time-desc" style="font-size: 1.6vh; color: #8f7a66; margin-bottom: 1vh;">Away for 0s</p>
+           <div id="offline-gains-list" style="text-align: left; font-size: 1.6vh; line-height: 1.6; width: 100%; background: rgba(187, 173, 160, 0.1); padding: 2vh; border-radius: 0.5vh; border: 0.1vh solid rgba(143, 122, 102, 0.2);"></div>
+           <button id="offline-close-btn" style="margin-top: 1.5vh; width: 100%; padding: 1.2vh; font-size: 2vh; background: #4CAF50; color: white; border: none; border-radius: 0.5vh; cursor: pointer; font-weight: bold;">CLAIM REWARDS</button>
+        </div>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

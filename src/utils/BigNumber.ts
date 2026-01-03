@@ -82,7 +82,9 @@ export class BigNumberUtils {
     if (bn.m === 0 || bn.e < -10) return "0";
     if (bn.e < 6 && bn.e > -3) {
       const val = bn.m * Math.pow(10, bn.e);
-      if (Math.abs(val) >= 1000) return val.toFixed(0);
+      if (Math.abs(val) >= 1000) {
+        return Math.floor(val).toLocaleString('en-US');
+      }
       if (Math.abs(val) < 0.01) return "0";
       return val.toFixed(2);
     }

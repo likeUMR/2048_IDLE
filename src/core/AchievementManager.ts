@@ -1,4 +1,5 @@
 import { BigNumber, BigNumberUtils } from '../utils/BigNumber';
+import { getAchievementConfigs, getModuleConfig } from '../utils/Config';
 
 export interface Achievement {
   id: string;
@@ -17,7 +18,9 @@ export interface Modifiers {
   unitBaseAdd: number;
   unitTotalMult: number;
   energyTotalMult: number;
-  tierStockMults: Record<number, number>; // New: Tier specific multipliers
+  tierStockMults: Record<number, number>; // Tier specific stock multipliers
+  tierFusionMults: Record<number, number>; // Tier specific fusion multipliers
+  globalProductionMult: number; // Global production multiplier
   shopStockMult: number;
   shopFusionMult: number;
   shopEnergyMult: number;
@@ -35,6 +38,8 @@ export class AchievementManager {
     unitTotalMult: 1,
     energyTotalMult: 1,
     tierStockMults: {},
+    tierFusionMults: {},
+    globalProductionMult: 1,
     shopStockMult: 1,
     shopFusionMult: 1,
     shopEnergyMult: 1,
@@ -53,55 +58,11 @@ export class AchievementManager {
   }
 
   private initAchievements() {
-    // Tier fusions
-    for (let tier = 1; tier <= 5; tier++) {
-      this.achievements.push({
-        id: `fusion_first_${tier}`,
-        name: `Beginner Alchemist - Tier ${tier}`,
-        description: `Perform your first Fusion in Tier ${tier}.`,
-        unlocked: false,
-        isStarred: false,
-      });
-      this.achievements.push({
-        id: `fusion_10k_${tier}`,
-        name: `Grand Master - Tier ${tier}`,
-        description: `Perform 10,000 Fusions in Tier ${tier}.`,
-        unlocked: false,
-        isStarred: true,
-        bonusText: "Extra reward coming soon",
-      });
-    }
-
-    // Big Bang achievements
-    for (let tier = 3; tier <= 5; tier++) {
-      this.achievements.push({
-        id: `big_bang_${tier}`,
-        name: `The Great Creator - Tier ${tier}`,
-        description: `Trigger a Big Bang while Tier ${tier} is the highest element.`,
-        unlocked: false,
-        isStarred: true,
-        bonusText: "Unlocks next element + Tier boost",
-      });
-    }
-
-    // Global Victory achievement
-    this.achievements.push({
-      id: `global_victory`,
-      name: `Cosmic Architect`,
-      description: `Unlock all elements and achieve ultimate stability.`,
-      unlocked: false,
-      isStarred: true,
-      bonusText: "The ultimate reward",
-    });
-
-    // Navigation
-    this.achievements.push({
-      id: `visit_achievements`,
-      name: `Curiosity`,
-      description: `Enter the Achievement interface for the first time.`,
-      unlocked: false,
-      isStarred: false,
-    });
+    const configs = getAchievementConfigs();
+    this.achievements = configs.map(c => ({
+      ...c,
+      unlocked: false
+    }));
   }
 
   public getAchievements(): Achievement[] {
@@ -109,13 +70,25 @@ export class AchievementManager {
   }
 
   public getModifiers(): Modifiers {
-    const unlockedCount = this.achievements.filter(a => a.unlocked).length;
-    const energyMult = Math.pow(1.03, unlockedCount) * this.modifiers.energyTotalMult * this.modifiers.shopEnergyMult;
+    const achievementEnergyMult = this.getAchievementEnergyMult();
     
+    // 返回最终计算后的修正量对象，但不修改内部存储的原始值
     return {
       ...this.modifiers,
-      energyTotalMult: energyMult
+      // 最终能量倍率 = 基础(通常为1) * 成就加成 * 商店加成
+      energyTotalMult: this.modifiers.energyTotalMult * achievementEnergyMult * this.modifiers.shopEnergyMult
     };
+  }
+
+  public getAchievementEnergyMult(): number {
+    const unlockedCount = this.achievements.filter(a => a.unlocked).length;
+    const bonusCfg = getModuleConfig(0, 'AchievementBonus');
+    const bonusPerAch = bonusCfg.baseCost.m || 1.05;
+    return Math.pow(bonusPerAch, unlockedCount);
+  }
+
+  public getRawModifiers(): Modifiers {
+    return { ...this.modifiers };
   }
 
   public unlock(id: string): void {
@@ -134,7 +107,7 @@ export class AchievementManager {
     }
   }
 
-  public setModifier(key: keyof Modifiers, value: number): void {
+  public setModifier(key: keyof Modifiers, value: any): void {
     (this.modifiers as any)[key] = value;
   }
 
@@ -169,7 +142,10 @@ export class AchievementManager {
       this.unlock(`fusion_first_${tier}`);
     }
     if (this.fusionCounts[tier] >= 10000) {
-      this.unlock(`fusion_10k_${tier}`);
+      if (!this.achievements.find(a => a.id === `fusion_10k_${tier}`)?.unlocked) {
+        this.unlock(`fusion_10k_${tier}`);
+        this.modifiers.tierFusionMults[tier] = (this.modifiers.tierFusionMults[tier] || 1) * 2;
+      }
     }
   }
 }

@@ -1,7 +1,8 @@
 Tier,Type,UnlockCost,TierUnlockGrowth,BaseCost,TierBaseGrowth,CostMult,EffectBase
 -1,Simulation,,,2,,1.25,
 ,InitialMaxTier,,,3,,,
-,GlobalMaxTier,,,5,,,
+,GlobalMaxTier,,,7,,,
+,AchievementBonus,,,1.05,,,
 ,TickRate,,,500,,3,1.125
 1,StockMult,,30,1000,30,5,2
 1,FusionMult,,30,10000,30,6,2

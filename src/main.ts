@@ -1,8 +1,9 @@
 import { Pool } from './Pool';
 import { BigNumber, BigNumberUtils } from './utils/BigNumber';
-import { loadGameConfig, getModuleConfig, getShopConfig } from './utils/Config';
+import { loadGameConfig, getModuleConfig, getShopConfig, getTickerConfigs } from './utils/Config';
 import { AchievementManager } from './core/AchievementManager';
 import { SaveManager, GameState } from './utils/SaveManager';
+import { SimulationEngine, SimState } from './core/SimulationEngine';
 
 const viewport = document.getElementById('viewport') as HTMLElement;
 if (!viewport) throw new Error('Viewport not found');
@@ -39,11 +40,12 @@ function getFullState(): GameState {
     pools: pools.map(p => p.exportState()),
     achievements: achManager.exportState(),
     fusionCounts: achManager.getFusionCounts(),
-    modifiers: achManager.getModifiers(),
+    modifiers: achManager.getRawModifiers(), // Save raw modifiers without dynamic achievement bonus
     settings: {
       saveInterval: saveInterval / 1000
     },
-    version: '1.2.0'
+    version: '1.2.0',
+    lastSaveTime: Date.now()
   };
 }
 
@@ -58,10 +60,14 @@ function loadFromState(state: GameState) {
   ftlCoins = state.ftlCoins || 0;
   isAutoPlayUnlocked = state.isAutoPlayUnlocked !== undefined ? state.isAutoPlayUnlocked : true;
   
-  // Clear and reload shop upgrades
   Object.keys(shopUpgrades).forEach(key => delete shopUpgrades[key]);
   if (state.shopUpgrades) {
     Object.assign(shopUpgrades, state.shopUpgrades);
+  }
+  
+  // Dev mode: Auto play is always unlocked initially, but we allow shop levels to overwrite it if they exist
+  if (shopUpgrades['autoPlay'] === undefined) {
+    shopUpgrades['autoPlay'] = 1;
   }
 
   const achManager = AchievementManager.getInstance();
@@ -75,7 +81,6 @@ function loadFromState(state: GameState) {
   
   applyShopModifiers();
 
-  // Clear existing pools and recreate them based on currentMaxUnlockedTier
   pools.length = 0;
   viewport.innerHTML = '';
   for (let i = 1; i <= (window as any).currentMaxUnlockedTier; i++) {
@@ -95,6 +100,164 @@ function loadFromState(state: GameState) {
   if (saveIntervalInput) saveIntervalInput.value = (saveInterval / 1000).toString();
 
   updateGlobalScoreUI();
+}
+
+async function runSimulation(durationSeconds: number, isOffline: boolean = true) {
+  const overlay = document.getElementById('offline-overlay');
+  const title = document.getElementById('offline-title');
+  const timeDesc = document.getElementById('offline-time-desc');
+  const progressBar = document.getElementById('offline-progress-bar');
+  const currentTicksEl = document.getElementById('offline-current-ticks');
+  const totalTicksEl = document.getElementById('offline-total-ticks');
+  const timeRemainingEl = document.getElementById('offline-time-remaining');
+  const progressContainer = document.getElementById('offline-progress-container');
+  const resultContainer = document.getElementById('offline-result-container');
+  const gainsList = document.getElementById('offline-gains-list');
+  const closeBtn = document.getElementById('offline-close-btn');
+  const speedUpBtn = document.getElementById('offline-speed-up-btn');
+  const skipBtn = document.getElementById('offline-skip-btn');
+
+  if (overlay) overlay.style.display = 'flex';
+  if (title) title.textContent = isOffline ? 'Offline Progress Simulation' : 'Fast Forwarding Time';
+  if (progressContainer) progressContainer.style.display = 'block';
+  if (resultContainer) resultContainer.style.display = 'none';
+
+  if (timeDesc) {
+    const hours = Math.floor(durationSeconds / 3600);
+    const minutes = Math.floor((durationSeconds % 3600) / 60);
+    const seconds = Math.floor(durationSeconds % 60);
+    timeDesc.textContent = isOffline ? `You were away for ${hours}h ${minutes}m ${seconds}s` : `Simulating ${hours}h ${minutes}m ${seconds}s`;
+  }
+
+  const achManager = AchievementManager.getInstance();
+  const initialState: SimState = {
+    energy: sharedEnergy.value,
+    tickRateExponent: tickRateExponent,
+    ftlCoins: ftlCoins,
+    shopUpgrades: shopUpgrades,
+    currentMaxUnlockedTier: (window as any).currentMaxUnlockedTier,
+    isSupercritical: (window as any).isSupercritical,
+    tierStockMults: { ...achManager.getModifiers().tierStockMults },
+    pools: pools.map(p => {
+      const engine = p.getEngine();
+      return {
+        tier: engine.getTier(),
+        stock: engine.getStock(),
+        spawnExponent: engine.getSpawnExponent(),
+        stockMultExponent: engine.getStockMultExponent(),
+        fusionMultExponent: engine.getFusionMultExponent(),
+        autoOpLevel: engine.getAutoOpLevel(),
+        autoFusionLevel: engine.getAutoFusionLevel(),
+        autoBuyLevel: engine.getAutoBuyLevel(),
+        stepsTowardFusion: (p as any).stepsTowardFusion || 0,
+        totalValue: engine.getTotalValue()
+      };
+    })
+  };
+
+  let offlineMult = 0.333;
+  const level = shopUpgrades['offlineRate'] || 0;
+  if (level === 1) offlineMult = 0.666;
+  if (level >= 2) offlineMult = 1.0;
+
+  const control: any = { stepSize: 1, isSkipping: false };
+
+  const speedUpHandler = () => {
+    control.stepSize *= 2;
+  };
+  const skipHandler = () => {
+    control.isSkipping = true;
+  };
+
+  if (speedUpBtn) speedUpBtn.addEventListener('click', speedUpHandler);
+  if (skipBtn) skipBtn.addEventListener('click', skipHandler);
+
+  const result = await SimulationEngine.simulate(
+    initialState, 
+    durationSeconds, 
+    isOffline ? offlineMult : 1.0,
+    (info) => {
+      if (progressBar) progressBar.style.width = `${info.progress * 100}%`;
+      if (currentTicksEl) currentTicksEl.textContent = info.currentStep.toLocaleString();
+      if (totalTicksEl) totalTicksEl.textContent = info.totalSteps.toLocaleString();
+      if (timeRemainingEl) timeRemainingEl.textContent = info.remainingSimTime.toFixed(2);
+    },
+    control
+  );
+
+  if (speedUpBtn) speedUpBtn.removeEventListener('click', speedUpHandler);
+  if (skipBtn) skipBtn.removeEventListener('click', skipHandler);
+
+  const resultState = result.finalState;
+  sharedEnergy.value = resultState.energy;
+  tickRateExponent = resultState.tickRateExponent;
+  (window as any).currentMaxUnlockedTier = resultState.currentMaxUnlockedTier;
+  (window as any).isSupercritical = resultState.isSupercritical;
+  
+  if (result.gains.bigBangs > 0) {
+    Object.keys(resultState.tierStockMults).forEach(tier => {
+      achManager.setModifier('tierStockMults', { ...achManager.getModifiers().tierStockMults, [tier]: resultState.tierStockMults[Number(tier)] });
+    });
+  }
+
+  if (pools.length < resultState.currentMaxUnlockedTier) {
+    viewport.innerHTML = '';
+    pools.length = 0;
+    for (let i = 1; i <= resultState.currentMaxUnlockedTier; i++) {
+      const pool = new Pool(i, viewport, sharedEnergy);
+      pools.push(pool);
+    }
+    setupFusionChain();
+  }
+
+  resultState.pools.forEach((simP, index) => {
+    if (pools[index]) {
+      const engine = pools[index].getEngine();
+      engine.importState({
+        stock: simP.stock,
+        spawnExponent: simP.spawnExponent,
+        stockMultExponent: simP.stockMultExponent,
+        fusionMultExponent: simP.fusionMultExponent,
+        autoOpLevel: simP.autoOpLevel,
+        autoFusionLevel: simP.autoFusionLevel,
+        autoBuyLevel: simP.autoBuyLevel,
+        grid: (engine.exportState() as any).grid
+      });
+    }
+  });
+
+  updateGlobalTickRateUI();
+  updateGlobalScoreUI();
+  
+  if (title) title.textContent = 'Simulation Complete';
+  if (progressContainer) progressContainer.style.display = 'none';
+  if (resultContainer) resultContainer.style.display = 'flex';
+  if (gainsList) {
+    let html = `
+      <div style="color: #e24c4c; font-weight: bold; margin-bottom: 1vh; border-bottom: 1px solid rgba(226,76,76,0.3); padding-bottom: 0.5vh;">GAINS SUMMARY</div>
+      <div>⚡ Energy Gained: <span style="color: #4CAF50; font-weight: bold;">${BigNumberUtils.format(result.gains.energy)}</span></div>
+      <div>📦 Upgrades Purchased: <span style="color: #8f7a66; font-weight: bold;">${result.gains.upgrades}</span></div>
+      <div>💥 Big Bangs Triggered: <span style="color: #e24c4c; font-weight: bold;">${result.gains.bigBangs}</span></div>
+      <div style="margin-top: 1vh; color: #776e65; font-weight: bold; font-size: 1.6vh;">Fusions by Tier:</div>
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5vh; font-size: 1.6vh;">
+    `;
+    result.gains.fusions.forEach((count, tier) => {
+      if (tier === 0 || count === 0) return;
+      html += `<div>T${tier}: <span style="color: #8f7a66;">${count}</span></div>`;
+    });
+    html += `</div>`;
+    gainsList.innerHTML = html;
+  }
+
+  if (closeBtn) {
+    const handleClose = () => {
+      if (overlay) overlay.style.display = 'none';
+      closeBtn.removeEventListener('click', handleClose);
+      lastSaveTime = Date.now();
+      SaveManager.save(getFullState());
+    };
+    closeBtn.addEventListener('click', handleClose);
+  }
 }
 
 function applyShopModifiers() {
@@ -124,6 +287,7 @@ function setupShop() {
     watchAdBtn.addEventListener('click', () => {
       ftlCoins += 10;
       updateShopUI();
+      SaveManager.save(getFullState());
     });
   }
   updateShopUI();
@@ -140,20 +304,20 @@ function updateShopUI() {
 
   container.innerHTML = shopConfigs.map(item => {
     const level = shopUpgrades[item.id] || 0;
-    const isMaxed = level >= item.maxLevel;
+    const isMaxed = item.maxLevel !== 9999 && level >= item.maxLevel;
     const cost = Math.floor(item.baseCost * Math.pow(item.costMult, level));
     const canAfford = ftlCoins >= cost;
     
     let currentBonus = "1x";
     let nextBonus = "1x";
     if (item.type === 'multiplier') {
-      currentBonus = `${Math.pow(item.valuePerLevel, level)}x`;
-      nextBonus = isMaxed ? "MAX" : `${Math.pow(item.valuePerLevel, level + 1)}x`;
+      currentBonus = `${Math.pow(item.valuePerLevel, level).toFixed(2)}x`;
+      nextBonus = isMaxed ? "MAX" : `${Math.pow(item.valuePerLevel, level + 1).toFixed(2)}x`;
     } else {
       currentBonus = level >= 1 ? "Unlocked" : "Locked";
       nextBonus = level >= 1 ? "MAX" : "Unlocked";
     }
-    const maxBonus = item.type === 'multiplier' ? `${Math.pow(item.valuePerLevel, item.maxLevel)}x` : "Unlocked";
+    const maxBonus = (item.maxLevel === 9999) ? "∞" : (item.type === 'multiplier' ? `${Math.pow(item.valuePerLevel, item.maxLevel).toFixed(2)}x` : "Unlocked");
 
     return `
       <div style="background: rgba(143, 122, 102, 0.1); border: 2px solid #8f7a66; padding: 2.5vh; border-radius: 8px; display: flex; flex-direction: column; justify-content: space-between; transition: all 0.2s;">
@@ -161,10 +325,10 @@ function updateShopUI() {
           <div style="font-weight: bold; font-size: 2.2vh; color: #776e65; margin-bottom: 1vh;">${item.name}</div>
           <div style="font-size: 1.6vh; color: #8f7a66; margin-bottom: 2vh;">${item.description}</div>
           <div style="background: rgba(255,255,255,0.3); padding: 1vh; border-radius: 4px; margin-bottom: 2vh; font-size: 1.4vh; color: #776e65;">
-            <div>Level: ${level} / ${item.maxLevel}</div>
+            <div>Level: ${level}${item.maxLevel === 9999 ? '' : ` / ${item.maxLevel}`}</div>
             <div>Current: <span style="font-weight: bold; color: #e24c4c;">${currentBonus}</span></div>
             ${!isMaxed ? `<div>Next: <span style="font-weight: bold; color: #4CAF50;">${nextBonus}</span></div>` : ''}
-            <div>Max: <span style="font-weight: bold;">${maxBonus}</span></div>
+            ${item.maxLevel !== 9999 ? `<div>Max: <span style="font-weight: bold;">${maxBonus}</span></div>` : ''}
           </div>
         </div>
         <div style="margin-top: auto;">
@@ -185,7 +349,15 @@ function updateShopUI() {
       if (item) {
         const level = shopUpgrades[item.id] || 0;
         const cost = Math.floor(item.baseCost * Math.pow(item.costMult, level));
-        if (ftlCoins >= cost && level < item.maxLevel) {
+        if (ftlCoins >= cost && (item.maxLevel === 9999 || level < item.maxLevel)) {
+          if (item.id.startsWith('timeWarp')) {
+            const duration = item.valuePerLevel;
+            ftlCoins -= cost;
+            runSimulation(duration, false);
+            updateShopUI();
+            SaveManager.save(getFullState());
+            return;
+          }
           ftlCoins -= cost;
           shopUpgrades[item.id] = level + 1;
           applyShopModifiers();
@@ -220,10 +392,13 @@ function updateGlobalTickRateUI() {
     const canAfford = BigNumberUtils.compare(sharedEnergy.value, cost) >= 0;
     upgradeBtn.disabled = !canAfford || isBigBangShowing;
     upgradeBtn.style.opacity = (canAfford && !isBigBangShowing) ? '1' : '0.5';
+    upgradeBtn.style.borderColor = (canAfford && !isBigBangShowing) ? '#4CAF50' : '#776e65';
+    upgradeBtn.style.backgroundColor = (canAfford && !isBigBangShowing) ? '#e7f3e8' : '#f9f6f2';
   }
   if (autoPlayBtn) {
     autoPlayBtn.textContent = `Auto Play: ${(window as any).isGlobalAutoPlayEnabled ? 'ON' : 'OFF'}`;
-    autoPlayBtn.style.backgroundColor = (window as any).isGlobalAutoPlayEnabled ? '#776e65' : '#8f7a66';
+    autoPlayBtn.style.backgroundColor = (window as any).isGlobalAutoPlayEnabled ? '#e7f3e8' : '#f9f6f2';
+    autoPlayBtn.style.borderColor = (window as any).isGlobalAutoPlayEnabled ? '#4CAF50' : '#776e65';
     autoPlayBtn.disabled = isBigBangShowing;
     autoPlayBtn.style.opacity = isBigBangShowing ? '0.5' : '1';
   }
@@ -240,7 +415,25 @@ if (autoPlayBtn) {
 }
 
 function performGlobalAutoBuy() {
+  const offlineOverlay = document.getElementById('offline-overlay');
+  if (offlineOverlay && offlineOverlay.style.display !== 'none') return;
   if (!(window as any).isGlobalAutoPlayEnabled || document.getElementById('big-bang-overlay')!.style.display === 'flex') return;
+  
+  // Auto Big Bang Trigger
+  const maxTier = (window as any).currentMaxUnlockedTier;
+  const isSupercritical = (window as any).isSupercritical;
+  if (isSupercritical) {
+    const allCritical = pools.every(p => p.getEngine().isGameOver());
+    if (allCritical) {
+      const globalMaxCfg = getModuleConfig(0, 'GlobalMaxTier');
+      const globalMax = globalMaxCfg.baseCost.m || 5;
+      if (maxTier < globalMax) {
+        performBigBang();
+        return;
+      }
+    }
+  }
+
   let boughtAnything = true;
   while (boughtAnything) {
     boughtAnything = false;
@@ -327,51 +520,27 @@ function setupSettings() {
   }
 }
 
-// Achievement Notification System
 function setupAchievementNotifications() {
   const achManager = AchievementManager.getInstance();
-  
   const container = document.createElement('div');
   container.id = 'achievement-notification-container';
-  container.style.cssText = `
-    position: fixed;
-    right: 20px;
-    top: 20px;
-    z-index: 1000;
-    pointer-events: none;
-  `;
+  container.style.cssText = `position: fixed; right: 2vh; top: 2vh; z-index: 1000; pointer-events: none;`;
   document.body.appendChild(container);
 
   achManager.onUnlock((ach) => {
     const notification = document.createElement('div');
-    notification.style.cssText = `
-      background-color: #333;
-      color: #fff;
-      padding: 15px 20px;
-      margin-bottom: 10px;
-      border-left: 5px solid #e24c4c;
-      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
-      transform: translateX(120%);
-      transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-      min-width: 250px;
-      pointer-events: auto;
-    `;
-    
+    notification.style.cssText = `background-color: #333; color: #fff; padding: 1.5vh 2vw; margin-bottom: 1vh; border-left: 0.5vh solid #e24c4c; box-shadow: 0 0.4vh 1.5vh rgba(0,0,0,0.3); transform: translateX(120%); transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); min-width: 20vh; pointer-events: auto;`;
     notification.innerHTML = `
-      <div style="font-weight: bold; color: #e24c4c; font-size: 1.2vh; margin-bottom: 5px; text-transform: uppercase;">Achievement Unlocked!</div>
-      <div style="font-size: 1.8vh; font-weight: bold; margin-bottom: 2px;">${ach.name}</div>
+      <div style="font-weight: bold; color: #e24c4c; font-size: 1.2vh; margin-bottom: 0.5vh; text-transform: uppercase;">Achievement Unlocked!</div>
+      <div style="font-size: 1.8vh; font-weight: bold; margin-bottom: 0.2vh;">${ach.name}</div>
       <div style="font-size: 1.4vh; color: #ccc;">${ach.description}</div>
     `;
-
     container.appendChild(notification);
-    
     setTimeout(() => { notification.style.transform = 'translateX(0)'; }, 100);
-    
     setTimeout(() => {
       notification.style.transform = 'translateX(120%)';
       setTimeout(() => { notification.remove(); }, 500);
     }, 5000);
-
     renderAchievementPage();
   });
 }
@@ -379,54 +548,90 @@ function setupAchievementNotifications() {
 function renderAchievementPage() {
   const page = document.getElementById('page-achievements');
   if (!page) return;
-
   const achManager = AchievementManager.getInstance();
   const achievements = achManager.getAchievements();
-  const mods = achManager.getModifiers();
-  
   const unlockedCount = achievements.filter(a => a.unlocked).length;
+  const achBonus = achManager.getAchievementEnergyMult();
+  const bonusCfg = getModuleConfig(0, 'AchievementBonus');
+  const bonusPerAch = bonusCfg.baseCost.m || 1.05;
   
   page.innerHTML = `
-    <div style="width: 90%; max-width: 800px; margin: 2vh auto;">
-      <div style="background: rgba(187, 173, 160, 0.1); padding: 2vh; border-radius: 8px; margin-bottom: 3vh; text-align: center;">
+    <div style="width: 95%; max-width: 120vh; margin: 2vh auto;">
+      <div style="background: rgba(187, 173, 160, 0.1); padding: 2vh; border-radius: 1vh; margin-bottom: 3vh; text-align: center;">
         <h2 style="color: #776e65; margin-bottom: 1vh;">Achievements Progress</h2>
         <div style="font-size: 2vh; color: #8f7a66;">Unlocked: ${unlockedCount} / ${achievements.length}</div>
-        <div style="font-size: 2.4vh; color: #e24c4c; font-weight: bold; margin-top: 1vh;">Global Energy Bonus: x${mods.energyTotalMult.toFixed(2)}</div>
-        <div style="font-size: 1.4vh; color: #776e65;">(Each achievement grants x1.03 bonus)</div>
+        <div style="font-size: 2.4vh; color: #e24c4c; font-weight: bold; margin-top: 1vh;">Global Energy Bonus: x${achBonus.toFixed(2)}</div>
+        <div style="font-size: 1.4vh; color: #776e65;">(Each achievement grants x${bonusPerAch.toFixed(2)} bonus)</div>
+        <div style="font-size: 1.4vh; color: #e24c4c; font-weight: bold; margin-top: 1vh;">⭐ Starred achievements grant additional permanent rewards! (Hover to view)</div>
       </div>
-      
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2vh;">
-        ${achievements.map(ach => `
-          <div style="
-            background: ${ach.unlocked ? 'rgba(143, 122, 102, 0.2)' : 'rgba(0,0,0,0.05)'};
-            border: 2px solid ${ach.unlocked ? (ach.isStarred ? '#ffd700' : '#8f7a66') : '#ccc'};
-            padding: 2vh;
-            border-radius: 8px;
-            opacity: ${ach.unlocked ? 1 : 0.6};
-            position: relative;
-            transition: all 0.3s;
-          ">
-            ${ach.isStarred ? '<div style="position: absolute; top: -10px; right: -10px; font-size: 3vh;">⭐</div>' : ''}
-            <div style="font-weight: bold; font-size: 1.8vh; color: ${ach.unlocked ? '#776e65' : '#999'}; margin-bottom: 1vh;">
-              ${ach.name}
-            </div>
-            <div style="font-size: 1.4vh; color: ${ach.unlocked ? '#8f7a66' : '#aaa'};">
-              ${ach.description}
-            </div>
-            ${ach.bonusText ? `<div style="margin-top: 1vh; font-size: 1.2vh; color: #e24c4c; font-weight: bold;">${ach.bonusText}</div>` : ''}
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(25vh, 80vw), 1fr)); gap: 2vh; margin-top: 2vh;">
+        ${achievements.map((ach, index) => `
+          <div class="achievement-card" style="background: ${ach.unlocked ? 'rgba(143, 122, 102, 0.2)' : 'rgba(0,0,0,0.05)'}; border: 0.2vh solid ${ach.unlocked ? (ach.isStarred ? '#ffd700' : '#8f7a66') : '#ccc'}; padding: 3vh 2vh 2vh 2vh; border-radius: 1vh; opacity: ${ach.unlocked ? 1 : 0.6}; position: relative; transition: all 0.3s; height: 12vh; box-sizing: border-box; display: flex; flex-direction: column; cursor: help;">
+            <!-- Floating ID Badge -->
+            <div style="position: absolute; top: 0.5vh; left: 0.5vh; background: #776e65; color: white; padding: 0.2vh 0.6vw; border-radius: 0.4vh; font-size: 1vh; font-weight: bold; border: 0.1vh solid #5d544c; z-index: 10; opacity: 0.8;">#${index + 1}</div>
+            
+            <!-- Floating Star -->
+            ${ach.isStarred ? '<div style="position: absolute; top: 0.2vh; right: 0.5vh; font-size: 2vh; z-index: 10;">⭐</div>' : ''}
+            
+            <div style="font-weight: bold; font-size: 1.8vh; color: ${ach.unlocked ? '#776e65' : '#999'}; margin-bottom: 0.5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${ach.name}</div>
+            <div style="font-size: 1.4vh; color: ${ach.unlocked ? '#8f7a66' : '#aaa'}; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">${ach.description}</div>
+            
+            <!-- Hover Bonus Tooltip -->
+            ${ach.bonusText ? `
+              <div class="bonus-tooltip" style="position: absolute; bottom: 110%; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 1vh 1.5vw; border-radius: 0.5vh; font-size: 1.4vh; width: 90%; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 100; box-shadow: 0 0.5vh 1.5vh rgba(0,0,0,0.3); border: 0.1vh solid #ffd700;">
+                <div style="color: #ffd700; font-weight: bold; margin-bottom: 0.5vh; font-size: 1.2vh;">REWARD</div>
+                ${ach.bonusText}
+                <div style="position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 0.8vh solid transparent; border-right: 0.8vh solid transparent; border-top: 0.8vh solid #333;"></div>
+              </div>
+            ` : ''}
           </div>
         `).join('')}
       </div>
     </div>
+    <style>
+      .achievement-card:hover .bonus-tooltip { opacity: 1 !important; }
+      .achievement-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    </style>
   `;
+}
+
+function setupTicker() {
+  const configs = getTickerConfigs();
+  if (configs.length === 0) return;
+  
+  const tickerContent = document.getElementById('ticker-content');
+  const tickerContainer = document.getElementById('ticker-container');
+  if (!tickerContent || !tickerContainer) return;
+
+  const fullText = configs.map(c => c.message).join('\u00A0'.repeat(80));
+  tickerContent.textContent = fullText + '\u00A0'.repeat(80) + fullText;
+
+  let pos = tickerContainer.offsetWidth;
+  
+  function animateTicker() {
+    if (!tickerContent) return;
+    pos -= 0.4; // Reduced speed (2/5 of 1)
+    if (pos < -tickerContent.offsetWidth / 2) {
+      pos = 0;
+    }
+    tickerContent.style.transform = `translateX(${pos}px)`;
+    requestAnimationFrame(animateTicker);
+  }
+  
+  animateTicker();
 }
 
 async function start() {
   await loadGameConfig();
-  
   const initialMaxTierCfg = getModuleConfig(0, 'InitialMaxTier');
   (window as any).currentMaxUnlockedTier = initialMaxTierCfg.baseCost.m || 3;
 
+  // Dev mode: Auto play is always unlocked initially
+  if (shopUpgrades['autoPlay'] === undefined) {
+    shopUpgrades['autoPlay'] = 1;
+  }
+
+  setupTicker();
   setupAchievementNotifications();
   setupSettings();
   setupBigBangUI();
@@ -436,12 +641,17 @@ async function start() {
     const pool = new Pool(i, viewport, sharedEnergy);
     pools.push(pool);
   }
-
   setupFusionChain();
 
   const savedState = SaveManager.load();
   if (savedState) {
     loadFromState(savedState);
+    if (savedState.lastSaveTime) {
+      const deltaSeconds = Math.floor((Date.now() - savedState.lastSaveTime) / 1000);
+      if (deltaSeconds > 60) {
+        await runSimulation(deltaSeconds, true);
+      }
+    }
   }
 
   requestAnimationFrame(gameLoop);
@@ -450,52 +660,34 @@ async function start() {
   setInterval(() => {
     const now = Date.now();
     const timeSinceLastSave = now - lastSaveTime;
-    
-    // Update save countdown UI
     const countdownEl = document.getElementById('save-countdown');
     if (countdownEl) {
-      const remaining = Math.max(0, Math.ceil((saveInterval - timeSinceLastSave) / 1000));
-      countdownEl.textContent = `${remaining}s`;
+      const remaining = Math.max(0, (saveInterval - timeSinceLastSave) / 1000);
+      countdownEl.textContent = `${remaining.toFixed(2)}s`;
     }
-
     if (timeSinceLastSave >= saveInterval) {
       SaveManager.save(getFullState());
       lastSaveTime = now;
       console.log('Game autosaved.');
     }
-  }, 1000);
+  }, 50);
 }
 
 function setupBigBangUI() {
   const overlay = document.createElement('div');
   overlay.id = 'big-bang-overlay';
-  overlay.style.cssText = `
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0,0,0,0.85);
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    z-index: 2000;
-    color: white;
-    text-align: center;
-    padding: 20px;
-  `;
+  overlay.style.cssText = `position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 2000; color: white; text-align: center; padding: 2vh;`;
   overlay.innerHTML = `
-    <h1 id="big-bang-title" style="font-size: 6vh; color: #e24c4c; margin-bottom: 2vh; text-shadow: 0 0 20px #e24c4c;">BIG BANG</h1>
-    <div id="big-bang-desc" style="font-size: 2.4vh; max-width: 600px; margin-bottom: 4vh; line-height: 1.6;"></div>
-    <button id="big-bang-action-btn" style="padding: 2vh 5vw; font-size: 3vh; background: #e24c4c; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; box-shadow: 0 0 30px rgba(226,76,76,0.5);">RESET & ASCEND</button>
+    <h1 id="big-bang-title" style="font-size: 6vh; color: #e24c4c; margin-bottom: 2vh; text-shadow: 0 0 2vh #e24c4c;">BIG BANG</h1>
+    <div id="big-bang-desc" style="font-size: 2.4vh; max-width: 80vw; margin-bottom: 4vh; line-height: 1.6;"></div>
+    <button id="big-bang-action-btn" style="padding: 2vh 5vw; font-size: 3vh; background: #e24c4c; color: white; border: none; border-radius: 1vh; cursor: pointer; font-weight: bold; box-shadow: 0 0 3vh rgba(226,76,76,0.5);">RESET & ASCEND</button>
   `;
   document.body.appendChild(overlay);
-
   document.getElementById('big-bang-action-btn')?.addEventListener('click', () => {
     const isWin = document.getElementById('big-bang-title')!.textContent === 'VICTORY';
     if (isWin) {
       AchievementManager.getInstance().unlock('global_victory');
+      AchievementManager.getInstance().setModifier('globalProductionMult', 2);
       document.getElementById('big-bang-overlay')!.style.display = 'none';
     } else {
       performBigBang();
@@ -507,23 +699,14 @@ function performBigBang() {
   const currentMax = (window as any).currentMaxUnlockedTier;
   const globalMaxCfg = getModuleConfig(0, 'GlobalMaxTier');
   const globalMax = globalMaxCfg.baseCost.m || 5;
-
   AchievementManager.getInstance().unlock(`big_bang_${currentMax}`);
-
-  if (currentMax < globalMax) {
-    (window as any).currentMaxUnlockedTier++;
-  }
-
+  if (currentMax < globalMax) (window as any).currentMaxUnlockedTier++;
   const achManager = AchievementManager.getInstance();
   const mods = achManager.getModifiers();
-  for (let t = 1; t <= currentMax - 2; t++) {
-    mods.tierStockMults[t] = (mods.tierStockMults[t] || 1) * 2;
-  }
-  
+  for (let t = 1; t <= currentMax - 2; t++) mods.tierStockMults[t] = (mods.tierStockMults[t] || 1) * 2;
   (window as any).isSupercritical = false;
   sharedEnergy.value = { m: 0, e: 0 };
   tickRateExponent = 0;
-  
   pools.length = 0;
   viewport.innerHTML = '';
   for (let i = 1; i <= (window as any).currentMaxUnlockedTier; i++) {
@@ -531,7 +714,6 @@ function performBigBang() {
     pools.push(pool);
   }
   setupFusionChain();
-  
   document.getElementById('big-bang-overlay')!.style.display = 'none';
   SaveManager.save(getFullState());
   updateGlobalScoreUI();
@@ -540,7 +722,6 @@ function performBigBang() {
 function checkSupercritical() {
   const maxTier = (window as any).currentMaxUnlockedTier;
   const isSupercritical = (window as any).isSupercritical;
-  
   if (!isSupercritical) {
     const maxPool = pools.find(p => p.getEngine().getTier() === maxTier);
     if (maxPool && maxPool.getEngine().isGameOver()) {
@@ -556,7 +737,6 @@ function checkSupercritical() {
       const title = document.getElementById('big-bang-title')!;
       const desc = document.getElementById('big-bang-desc')!;
       const btn = document.getElementById('big-bang-action-btn') as HTMLButtonElement;
-
       if (maxTier >= globalMax) {
         title.textContent = 'VICTORY';
         desc.textContent = 'You have unlocked all elements and achieved cosmic stability. Congratulations!';
@@ -601,33 +781,25 @@ function updateGlobalScoreUI() {
   }
   const globalScoreEl = document.getElementById('global-score');
   const globalRateEl = document.getElementById('global-score-rate');
-  if (globalScoreEl) globalScoreEl.textContent = `Energy: ${BigNumberUtils.format(currentEnergy)}`;
-  if (globalRateEl) globalRateEl.textContent = `(+${BigNumberUtils.format(rate)}/s)`;
+  if (globalScoreEl) globalScoreEl.textContent = BigNumberUtils.format(currentEnergy);
+  if (globalRateEl) globalRateEl.textContent = BigNumberUtils.format(rate);
   updateGlobalTickRateUI();
 }
 
 function setupTabs() {
   const buttons = document.querySelectorAll('.tab-btn');
   const pages = document.querySelectorAll('.page');
-
   buttons.forEach(btn => {
     btn.addEventListener('click', () => {
       const pageId = btn.getAttribute('data-page');
-      
       buttons.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-
       pages.forEach(p => {
         p.classList.remove('active');
         if (p.id === `page-${pageId}`) {
           p.classList.add('active');
-          if (pageId === 'achievements') {
-            AchievementManager.getInstance().unlock('visit_achievements');
-            renderAchievementPage();
-          }
-          if (pageId === 'shop') {
-            updateShopUI();
-          }
+          if (pageId === 'achievements') { AchievementManager.getInstance().unlock('visit_achievements'); renderAchievementPage(); }
+          if (pageId === 'shop') updateShopUI();
         }
       });
     });
@@ -637,23 +809,18 @@ function setupTabs() {
 let lastTickTime = Date.now();
 function gameLoop() {
   const now = Date.now();
-  const deltaMs = now - lastSaveTime; // Wait, this variable name is confusing, but actually it is used correctly in start()
   const loopDelta = now - lastTickTime;
-  
   if (loopDelta >= 50) {
     lastTickTime = now;
     const tickRate = (window as any).globalTickRate || 1;
     const gameSecondsElapsed = (loopDelta / 1000) * tickRate;
-
     for (let i = 0; i < pools.length; i++) {
       let baseRate: BigNumber = { m: 0, e: 0 };
       if (i < pools.length - 1) baseRate = pools[i + 1].getEngine().getTotalValue();
-      
       if (baseRate.m > 0) {
         const stockToAdd = BigNumberUtils.multiply(baseRate, gameSecondsElapsed);
         pools[i].getEngine().addStock(stockToAdd);
       }
-      
       const displayRate = BigNumberUtils.multiply(baseRate, tickRate);
       pools[i].updateDisplay(displayRate);
     }
@@ -675,6 +842,13 @@ if (upgradeBtn) {
   });
 }
 
+(window as any).hardReset = () => {
+  if (confirm('Are you SURE you want to delete your save? This will reset EVERYTHING and reload the page.')) {
+    SaveManager.deleteSave();
+    location.reload();
+  }
+};
+
 (window as any).testSupercritical = () => {
   const maxTier = (window as any).currentMaxUnlockedTier;
   const maxPool = pools.find(p => p.getEngine().getTier() === maxTier);
@@ -689,6 +863,15 @@ if (upgradeBtn) {
   console.log("Filled ALL boards. System should be ready for Big Bang.");
 };
 
+function logAvailableCommands() {
+  console.log("%c--- Cosmic Alchemist: Debug Commands ---", "color: #e24c4c; font-weight: bold; font-size: 1.2em;");
+  console.log("%chardReset()%c - Deletes all progress and reloads the game.", "color: #8f7a66; font-weight: bold;", "color: inherit;");
+  console.log("%ctestSupercritical()%c - Fills the highest tier board to trigger supercritical state.", "color: #8f7a66; font-weight: bold;", "color: inherit;");
+  console.log("%ctestBigBang()%c - Fills ALL boards to trigger immediate Big Bang/Victory.", "color: #8f7a66; font-weight: bold;", "color: inherit;");
+  console.log("-----------------------------------------");
+}
+
 start().then(() => {
   setupTabs();
+  logAvailableCommands();
 });

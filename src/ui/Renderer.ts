@@ -66,7 +66,7 @@ export class Renderer {
     el.style.display = 'flex';
     el.style.alignItems = 'center';
     el.style.justifyContent = 'center';
-    el.style.fontSize = 'min(4vmin, 28px)';
+    el.style.fontSize = '4vmin'; // Consistent relative font size
     el.style.fontWeight = 'bold';
     el.style.color = '#776e65';
     el.style.fontFamily = 'Arial, sans-serif';

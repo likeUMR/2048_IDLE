@@ -3,3 +3,6 @@ stockMult,Double Stock Multipliers,Permanently double all Stock multipliers.,40,
 fusionMult,Double Fusion Multipliers,Permanently double all Fusion multipliers.,20,2,10,multiplier,2
 energyMult,Double Energy Gain,Permanently double Energy acquisition speed.,10,2,10,multiplier,2
 autoPlay,Unlock Auto Play,Permanently unlock the global Auto Play toggle.,100,1,1,boolean,1
+offlineRate,Deep Sleep,Increase offline energy production (33% -> 66% -> 100%).,100,5,2,multiplier,0.333
+timeWarp30m,Compressed Time (30m),Immediately receive 30 minutes of offline progress.,10,1,9999,multiplier,1800
+timeWarp24h,Compressed Time (24h),Immediately receive 24 hours of offline progress.,50,1,9999,multiplier,86400

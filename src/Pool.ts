@@ -134,7 +134,7 @@ export class Pool {
     }
 
     const autoBuyLevel = this.engine.getAutoBuyLevel();
-    if (autoBuyEl) autoBuyEl.textContent = autoBuyLevel === 0 ? 'Locked' : 'Unlocked';
+    if (autoBuyEl) autoBuyEl.textContent = autoBuyLevel === 0 ? 'Locked' : '1.00s';
     const autoBuyCost = this.engine.getAutoBuyUpgradeCost();
     if (autoBuyCostEl) autoBuyCostEl.textContent = BigNumberUtils.format(autoBuyCost);
     if (upgradeAutoBuyBtn) {
@@ -191,7 +191,7 @@ export class Pool {
       autoOpToggle.style.backgroundColor = actualAutoOp ? '#776e65' : '#8f7a66';
     }
 
-    const effectiveAutoOp = !(isBoardCritical && isSupercritical) && (globalAutoPlay || autoOpLevel > 0);
+    const effectiveAutoOp = !(isBoardCritical && isSupercritical) && (globalAutoPlay || (autoOpLevel > 0 && this.autoPlayer.active));
     if (effectiveAutoOp) {
       const level = Math.max(1, autoOpLevel);
       const baseFreq = 5 * Math.pow(1.125, level - 1);
