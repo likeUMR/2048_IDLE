@@ -243,7 +243,8 @@ async function simulate() {
 
       // 日志记录
       if (currentTime >= nextLogTime) {
-        let row = `${currentTime.toFixed(0)},${BigNumberUtils.format(totalEnergy)},${BigNumberUtils.format(cumulativeEnergy)},${tickRateExponent}`;
+        const trVal = Math.pow(getModuleConfig(0, 'TickRate').effectBase, tickRateExponent);
+        let row = `${currentTime.toFixed(0)},${BigNumberUtils.format(totalEnergy)},${BigNumberUtils.format(cumulativeEnergy)},${trVal.toFixed(2)}`;
         for (const b of boards) {
           row += `,${BigNumberUtils.format(b.cumStock)},${BigNumberUtils.format(b.stock)},${b.fusionCount}`;
         }

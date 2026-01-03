@@ -14,6 +14,7 @@ export interface ElementInfo {
   initialAutoOpCost: BigNumber;
   autoOpCostGrowth: number;
   initialAutoFusionCost: BigNumber;
+  initialAutoBuyCost: BigNumber;
 }
 
 export function getElementByTier(tier: number): ElementInfo {
@@ -32,6 +33,7 @@ export function getElementByTier(tier: number): ElementInfo {
   const fusionMultCfg = getModuleConfig(tier, 'FusionMult');
   const autoOpCfg = getModuleConfig(tier, 'AutoOp');
   const autoFusionCfg = getModuleConfig(tier, 'AutoFusion');
+  const autoBuyCfg = getModuleConfig(tier, 'AutoBuy');
 
   return {
     ...base,
@@ -44,7 +46,8 @@ export function getElementByTier(tier: number): ElementInfo {
     fusionMultCostGrowth: fusionMultCfg.costMult,
     initialAutoOpCost: autoOpCfg.baseCost,
     autoOpCostGrowth: autoOpCfg.costMult,
-    initialAutoFusionCost: autoFusionCfg.unlockCost
+    initialAutoFusionCost: autoFusionCfg.unlockCost,
+    initialAutoBuyCost: autoBuyCfg.unlockCost
   };
 }
 

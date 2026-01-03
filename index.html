@@ -19,21 +19,21 @@
         margin: 0;
         background-color: #faf8ef;
         font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        overflow: hidden;
+        overflow-x: hidden;
       }
       h1 {
-        margin: 2vh 0;
-        font-size: 4vh;
+        margin: 1vh 0;
+        font-size: 3.6vh;
         color: #776e65;
       }
       #viewport {
         width: 100vw;
         flex: 1;
-        overflow-x: hidden;
+        overflow-x: auto;
         overflow-y: hidden;
         display: flex;
-        align-items: center;
-        padding: 2vh 0;
+        align-items: flex-start;
+        padding: 1vh 0;
         scroll-behavior: auto;
         white-space: nowrap;
       }
@@ -43,13 +43,14 @@
         display: flex;
         flex-direction: column;
         align-items: center;
+        padding-top: 2vh;
       }
       .pool-header {
-        margin-bottom: 1.5vh;
+        margin-bottom: 0.5vh;
         text-align: center;
       }
       .pool-title {
-        font-size: 2.5vh;
+        font-size: 2.6vh;
         font-weight: bold;
         color: #776e65;
       }
@@ -61,6 +62,7 @@
         transition: box-shadow 0.2s ease, transform 0.2s ease;
         background-color: #bbada0;
         border-radius: var(--border-radius);
+        margin-bottom: 1.5vh;
       }
       .pool-wrapper.active .game-container {
         box-shadow: 0 0 25px rgba(143, 122, 102, 0.6);
@@ -103,13 +105,14 @@
         gap: 0;
       }
       .control-row {
-        display: flex;
+        display: grid;
+        grid-template-columns: 9vh 7vh 9vh 1fr;
         align-items: center;
-        justify-content: space-between;
         width: 100%;
-        padding: 0.6vh 1vw;
+        padding: 0.5vh 0.5vw;
         box-sizing: border-box;
         border-bottom: 1px solid rgba(187, 173, 160, 0.2);
+        gap: 0.5vw;
       }
       .control-row:nth-child(odd) {
         background-color: rgba(187, 173, 160, 0.05);
@@ -117,19 +120,33 @@
       .control-row:nth-child(even) {
         background-color: rgba(187, 173, 160, 0.15);
       }
-      .row-label {
-        flex: 1;
-        font-size: 1.3vh;
+      .row-name {
+        font-size: 1.5vh;
         color: #776e65;
         font-weight: bold;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
-      .row-value {
+      .row-val {
+        font-size: 1.5vh;
+        color: #8f7a66;
+        text-align: right;
+      }
+      .row-cost {
         font-size: 1.4vh;
         color: #8f7a66;
-        margin: 0 1vw;
-        font-family: monospace;
+        text-align: right;
+      }
+      .row-btn-cell {
+        display: flex;
+        justify-content: flex-end;
+      }
+      .upgrade-btn-small {
+        padding: 0.4vh 0.6vw;
+        font-size: 1.3vh;
+        min-width: 7vw;
       }
       button {
         padding: 0.6vh 1.2vw;
@@ -181,11 +198,84 @@
         color: #776e65;
         font-weight: bold;
       }
+      /* Tab Navigation Styles */
+      .tabs-container {
+        display: flex;
+        justify-content: center;
+        gap: 2px;
+        background-color: #bbada0;
+        padding: 4px 0;
+        width: 100%;
+        position: fixed;
+        bottom: 0;
+        z-index: 100;
+        border-top: 2px solid #776e65;
+      }
+      .tab-btn {
+        background-color: #8f7a66;
+        color: #f9f6f2;
+        border: none;
+        padding: 1.2vh 0;
+        font-size: 1.8vh;
+        cursor: pointer;
+        transition: all 0.1s;
+        font-weight: bold;
+        text-transform: uppercase;
+        border-radius: 0;
+        flex: 1; /* Equal width */
+        min-width: 0;
+      }
+      .tab-btn:hover {
+        background-color: #9e8b7a;
+      }
+      .tab-btn.active {
+        background-color: #776e65;
+        color: #ffffff;
+        outline: 2px solid #5d544c;
+        z-index: 1;
+      }
+      .page {
+        display: none;
+        width: 100%;
+        flex: 1;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-bottom: 10vh; /* Space for tabs */
+      }
+      .page.active {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .placeholder-content {
+        margin-top: 10vh;
+        font-size: 3vh;
+        color: #776e65;
+        font-weight: bold;
+      }
+      /* Lock Stamp Style */
+      .lock-stamp {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) rotate(-30deg);
+        border: 0.8vh solid rgba(226, 76, 76, 0.4);
+        color: rgba(226, 76, 76, 0.4);
+        font-size: 4vh;
+        font-weight: bold;
+        padding: 1vh 2vw;
+        text-transform: uppercase;
+        pointer-events: none;
+        z-index: 30;
+        white-space: nowrap;
+        user-select: none;
+        display: none;
+      }
     </style>
   </head>
   <body>
     <h1>2048 Idle: Periodic Table</h1>
-    <div id="global-score-container" style="display: flex; justify-content: center; align-items: baseline; gap: 1vw; margin-bottom: 1vh; padding: 1vh; background: rgba(187, 173, 160, 0.1); border-bottom: 1px solid #bbada0; width: 100%;">
+    <div id="global-score-container" style="display: flex; justify-content: center; align-items: baseline; gap: 1vw; margin-bottom: 1vh; padding: 1vh; background: rgba(187, 173, 160, 0.1); border-bottom: 1px solid #bbada0; width: 100%; box-sizing: border-box;">
       <div id="global-score" style="font-size: 2.8vh; color: #776e65; font-weight: bold;">Energy: 0</div>
       <div id="global-score-rate" style="font-size: 1.6vh; color: #776e65; opacity: 0.8; font-family: monospace;">(+0/s)</div>
       <div class="global-controls" style="margin-top: 1vh; display: flex; justify-content: center; gap: 2vw; align-items: center;">
@@ -194,8 +284,69 @@
         <button id="toggle-global-auto-buy" style="background-color: #776e65; padding: 0.4vh 1vw; font-size: 1.4vh; border-radius: 2px; margin-left: 1vw;">Auto Play: ON</button>
       </div>
     </div>
-    <div id="viewport">
-      <!-- Pools will be injected here -->
+    <div id="page-elements" class="page active">
+      <div id="viewport">
+        <!-- Pools will be injected here -->
+      </div>
+    </div>
+
+    <div id="page-achievements" class="page">
+      <div class="placeholder-content">Achievements Content Coming Soon</div>
+    </div>
+
+    <div id="page-technologies" class="page">
+      <div class="placeholder-content">Technologies Content Coming Soon</div>
+    </div>
+
+    <div id="page-shop" class="page">
+      <div style="width: 90%; max-width: 800px; margin: 2vh auto;">
+        <div style="background: rgba(187, 173, 160, 0.1); padding: 3vh; border-radius: 8px; margin-bottom: 3vh; text-align: center;">
+          <h2 style="color: #776e65; margin-bottom: 1vh;">FTL Shop</h2>
+          <div style="font-size: 3vh; color: #8f7a66; font-weight: bold; margin-bottom: 2vh;">
+            You have <span id="ftl-coins-val" style="color: #e24c4c;">0</span> FTL Coins
+          </div>
+          <button id="watch-ad-btn" style="background-color: #776e65; padding: 1.5vh 3vw; font-size: 2vh; border-radius: 4px; border: none; color: white; cursor: pointer; transition: transform 0.1s;" onmousedown="this.style.transform='scale(0.95)'" onmouseup="this.style.transform='scale(1)'">
+            Watch Ad (+10 FTL Coins)
+          </button>
+        </div>
+
+        <div id="shop-items-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 2vh;">
+          <!-- Shop items will be injected here -->
+        </div>
+      </div>
+    </div>
+
+    <div id="page-settings" class="page">
+      <div style="width: 90%; max-width: 600px; margin: 5vh auto; background: rgba(187, 173, 160, 0.1); padding: 4vh; border-radius: 8px;">
+        <h2 style="color: #776e65; text-align: center; margin-bottom: 4vh;">Settings</h2>
+        
+        <div style="margin-bottom: 4vh;">
+          <label style="display: block; color: #776e65; font-weight: bold; margin-bottom: 1vh;">Save Interval (seconds):</label>
+          <div style="display: flex; align-items: center; gap: 1vw;">
+            <input type="number" id="save-interval-input" min="5" max="300" value="30" style="flex: 1; padding: 1vh; font-size: 1.8vh; border: 2px solid #bbada0; border-radius: 4px;">
+            <button id="save-settings-btn" style="background-color: #8f7a66; padding: 1vh 2vw;">Apply</button>
+          </div>
+          <div style="margin-top: 2vh; background: rgba(143, 122, 102, 0.1); padding: 1.5vh; border-radius: 4px; display: flex; justify-content: space-between; align-items: center;">
+            <span style="color: #776e65; font-weight: bold;">Next Autosave in:</span>
+            <span id="save-countdown" style="color: #e24c4c; font-size: 2.2vh; font-weight: bold;">30s</span>
+          </div>
+          <p style="font-size: 1.4vh; color: #8f7a66; margin-top: 1vh;">Automatic saving occurs every X seconds. (Min: 5s, Max: 300s)</p>
+        </div>
+
+        <div style="border-top: 1px solid #bbada0; padding-top: 4vh; margin-top: 4vh;">
+          <h3 style="color: #e24c4c; margin-bottom: 2vh;">Danger Zone</h3>
+          <button id="delete-save-btn" style="background-color: #e24c4c; width: 100%; padding: 2vh; font-size: 2vh; border-radius: 4px;">DELETE SAVE & RESET GAME</button>
+          <p style="font-size: 1.4vh; color: #8f7a66; margin-top: 1vh; text-align: center;">This will permanently delete all your progress and achievements.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs-container">
+      <button class="tab-btn active" data-page="elements">Elements</button>
+      <button class="tab-btn" data-page="achievements">Achievements</button>
+      <button class="tab-btn" data-page="technologies" style="display: none;">Technologies</button>
+      <button class="tab-btn" data-page="shop">Shop</button>
+      <button class="tab-btn" data-page="settings">Settings</button>
     </div>
 
     <!-- Pool Template -->
@@ -211,35 +362,52 @@
             <div style="color: #776e65; font-size: 4vh; font-weight: bold; margin-bottom: 2vh;">临界状态</div>
             <button class="fusion-btn-overlay" style="padding: 2vh 4vw; font-size: 3vh; background-color: #8f7a66; color: white; border: none; border-radius: 1vh; cursor: pointer;">聚变 (Fusion)</button>
           </div>
+          <div class="lock-stamp">Over Limited</div>
         </div>
         <div class="controls">
-          <div class="control-row stats-row" style="font-size: 1.4vh;">
-            Stock: <span class="stock-value">0</span> (+<span class="rate-value">0</span>/s)
+          <div class="control-row stats-row" style="display: flex; justify-content: center; font-size: 1.5vh; border-bottom: none;">
+            Stock: <span class="stock-value">0</span>&nbsp;(+<span class="rate-value">0</span>/s)
           </div>
-          <div class="control-row stats-row" style="font-size: 1.3vh; color: #8f7a66;">
-            Unit: <span class="unit-value">2</span> (Cost: <span class="upgrade-cost">100</span>)
-            <button class="upgrade-unit-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Upgrade</button>
+          <div class="control-row stats-row" style="color: #8f7a66;">
+            <div class="row-name">Stock Mult</div>
+            <div class="row-val">x<span class="stock-mult-value">1</span></div>
+            <div class="row-cost"><span class="stock-mult-cost">100</span></div>
+            <div class="row-btn-cell"><button class="upgrade-stock-mult-btn upgrade-btn-small">Buy ×2</button></div>
           </div>
-          <div class="control-row stats-row" style="font-size: 1.3vh; color: #8f7a66;">
-            Stock Mult: x<span class="stock-mult-value">1</span> (Cost: <span class="stock-mult-cost">100</span>)
-            <button class="upgrade-stock-mult-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Upgrade</button>
+          <div class="control-row stats-row" style="color: #8f7a66;">
+            <div class="row-name">Fusion Mult</div>
+            <div class="row-val">x<span class="fusion-mult-value">1</span></div>
+            <div class="row-cost"><span class="fusion-mult-cost">100</span></div>
+            <div class="row-btn-cell"><button class="upgrade-fusion-mult-btn upgrade-btn-small">Buy ×2</button></div>
           </div>
-          <div class="control-row stats-row" style="font-size: 1.3vh; color: #8f7a66;">
-            Fusion Mult: x<span class="fusion-mult-value">1</span> (Cost: <span class="fusion-mult-cost">100</span>)
-            <button class="upgrade-fusion-mult-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Upgrade</button>
+          <div class="control-row stats-row" style="color: #8f7a66;">
+            <div class="row-name">Unit</div>
+            <div class="row-val"><span class="unit-value">2</span></div>
+            <div class="row-cost"><span class="upgrade-cost">100</span></div>
+            <div class="row-btn-cell"><button class="upgrade-unit-btn upgrade-btn-small">Buy ×2</button></div>
           </div>
-          <div class="control-row stats-row auto-op-row" style="font-size: 1.3vh; color: #8f7a66;">
-            Auto Op: <span class="auto-op-value">Locked</span> (Cost: <span class="auto-op-cost">100</span>)
-            <button class="upgrade-auto-op-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Unlock</button>
+          <div class="control-row stats-row auto-op-row" style="color: #8f7a66;">
+            <div class="row-name">Auto Op</div>
+            <div class="row-val"><span class="auto-op-value">Locked</span></div>
+            <div class="row-cost"><span class="auto-op-cost">100</span></div>
+            <div class="row-btn-cell"><button class="upgrade-auto-op-btn upgrade-btn-small">Buy Unlock</button></div>
           </div>
-          <div class="control-row stats-row auto-fusion-row" style="font-size: 1.3vh; color: #8f7a66;">
-            Auto Fusion: <span class="auto-fusion-value">Locked</span> (Cost: <span class="auto-fusion-cost">100</span>)
-            <button class="upgrade-auto-fusion-btn" style="padding: 0.4vh 0.8vw; font-size: 1.2vh; margin-left: 0.5vw;">Unlock</button>
+          <div class="control-row stats-row auto-fusion-row" style="color: #8f7a66;">
+            <div class="row-name">Auto Fusion</div>
+            <div class="row-val"><span class="auto-fusion-value">Locked</span></div>
+            <div class="row-cost"><span class="auto-fusion-cost">100</span></div>
+            <div class="row-btn-cell"><button class="upgrade-auto-fusion-btn upgrade-btn-small">Buy Unlock</button></div>
           </div>
-          <div class="control-row automation-toggles" style="display: none; justify-content: center; gap: 0.5vw; padding-top: 0.5vh;">
-            <button class="toggle-auto" style="padding: 0.6vh 1vw; font-size: 1.2vh;">Auto Op</button>
-            <button class="toggle-auto-fusion" style="padding: 0.6vh 1vw; font-size: 1.2vh;">Auto Fusion</button>
-            <button class="toggle-auto-upgrade" style="padding: 0.6vh 1vw; font-size: 1.2vh;">Auto Up</button>
+          <div class="control-row stats-row auto-buy-row" style="color: #8f7a66;">
+            <div class="row-name">Auto Buy</div>
+            <div class="row-val"><span class="auto-buy-value">Locked</span></div>
+            <div class="row-cost"><span class="auto-buy-cost">100</span></div>
+            <div class="row-btn-cell"><button class="upgrade-auto-buy-btn upgrade-btn-small">Buy Unlock</button></div>
+          </div>
+          <div class="control-row automation-toggles" style="display: none; grid-template-columns: repeat(3, 1fr); border-bottom: none; padding-top: 0.5vh;">
+            <button class="toggle-auto" style="padding: 0.4vh 0.2vw; font-size: 1vh;">Auto Op</button>
+            <button class="toggle-auto-fusion" style="padding: 0.4vh 0.2vw; font-size: 1vh;">Auto Fusion</button>
+            <button class="toggle-auto-buy" style="padding: 0.4vh 0.2vw; font-size: 1vh;">Auto Buy</button>
           </div>
         </div>
       </div>
@@ -253,7 +421,6 @@
       </div>
     </template>
 
-    <p>Scroll horizontally to see more pools. WASD affects the hovered pool.</p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

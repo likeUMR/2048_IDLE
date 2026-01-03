@@ -1,5 +1,16 @@
 import { BigNumber, BigNumberUtils } from './BigNumber';
 
+/**
+ * 升级项显示顺序定义
+ */
+export const UPGRADE_TYPES = [
+  'StockMult',
+  'FusionMult',
+  'Unit',
+  'AutoOp',
+  'AutoFusion'
+] as const;
+
 export interface ModuleConfig {
   unlockCost: BigNumber;
   tierUnlockGrowth: number;
@@ -9,9 +20,28 @@ export interface ModuleConfig {
   effectBase: number;
 }
 
+export interface ShopItemConfig {
+  id: string;
+  name: string;
+  description: string;
+  baseCost: number;
+  costMult: number;
+  maxLevel: number;
+  type: 'multiplier' | 'boolean';
+  valuePerLevel: number;
+}
+
 const configStorage: Record<string, ModuleConfig> = {};
+const shopConfigStorage: Record<string, ShopItemConfig> = {};
 
 export async function loadGameConfig(): Promise<void> {
+  await Promise.all([
+    loadBaseConfig(),
+    loadShopConfig()
+  ]);
+}
+
+async function loadBaseConfig(): Promise<void> {
   let csvText: string;
   
   if (typeof window !== 'undefined') {
@@ -25,19 +55,14 @@ export async function loadGameConfig(): Promise<void> {
   }
 
   const lines = csvText.split('\n');
-  // Headers: Tier,Type,UnlockCost,TierUnlockGrowth,BaseCost,TierBaseGrowth,CostMult,EffectBase
-
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
-    
     const cols = line.split(',');
     if (cols.length < 2) continue;
-
-    const tier = cols[0] || '0'; // 全局留空视为 Tier 0
+    const tier = cols[0] || '0';
     const type = cols[1];
-    
-    const config: ModuleConfig = {
+    configStorage[`${tier}_${type}`] = {
       unlockCost: BigNumberUtils.fromNumber(parseFloat(cols[2]) || 0),
       tierUnlockGrowth: parseFloat(cols[3]) || 1,
       baseCost: BigNumberUtils.fromNumber(parseFloat(cols[4]) || 0),
@@ -45,9 +70,43 @@ export async function loadGameConfig(): Promise<void> {
       costMult: parseFloat(cols[6]) || 1,
       effectBase: parseFloat(cols[7]) || 1
     };
-    
-    configStorage[`${tier}_${type}`] = config;
   }
+}
+
+async function loadShopConfig(): Promise<void> {
+  let csvText: string;
+  if (typeof window !== 'undefined') {
+    const response = await fetch('/shop_config.csv');
+    if (!response.ok) throw new Error('Failed to load shop_config.csv');
+    csvText = await response.text();
+  } else {
+    const fs = await import('fs');
+    const path = await import('path');
+    csvText = fs.readFileSync(path.join(process.cwd(), 'public', 'shop_config.csv'), 'utf-8');
+  }
+
+  const lines = csvText.split('\n');
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const cols = line.split(',');
+    if (cols.length < 8) continue;
+    const id = cols[0];
+    shopConfigStorage[id] = {
+      id,
+      name: cols[1],
+      description: cols[2],
+      baseCost: parseFloat(cols[3]),
+      costMult: parseFloat(cols[4]),
+      maxLevel: parseInt(cols[5]),
+      type: cols[6] as any,
+      valuePerLevel: parseFloat(cols[7])
+    };
+  }
+}
+
+export function getShopConfig(): ShopItemConfig[] {
+  return Object.values(shopConfigStorage);
 }
 
 export function getModuleConfig(tier: number, type: string): ModuleConfig {

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 8199",
+    "dev": "vite --host --port 10067",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "profile": "tsx scripts/profile.ts",

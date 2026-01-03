@@ -2,6 +2,7 @@ import { Grid, Position } from './Grid';
 import { Tile } from './Tile';
 import { BigNumber, BigNumberUtils } from '../utils/BigNumber';
 import { ElementInfo, getElementByTier } from '../utils/Elements';
+import { AchievementManager } from './AchievementManager';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -19,6 +20,7 @@ export class GameEngine {
   private fusionMultExponent: number = 0;
   private autoOpLevel: number = 0;
   private autoFusionLevel: number = 0;
+  private autoBuyLevel: number = 0;
   private lastSpawnSuccessful: boolean = false;
   private onStateChange: (() => void)[] = [];
 
@@ -32,10 +34,29 @@ export class GameEngine {
 
   public wasLastSpawnSuccessful(): boolean { return this.lastSpawnSuccessful; }
   public getSpawnExponent(): number { return this.spawnExponent; }
-  public getStockMultiplier(): number { return Math.pow(2, this.stockMultExponent); }
-  public getFusionMultiplier(): number { return Math.pow(2, this.fusionMultExponent); }
+  
+  public getStockMultiplier(): number { 
+    const mods = AchievementManager.getInstance().getModifiers();
+    const base = 2 + mods.stockMultBaseAdd;
+    const tierMult = mods.tierStockMults[this.tier] || 1;
+    return Math.pow(base, this.stockMultExponent) * mods.stockMultTotalMult * tierMult * mods.shopStockMult; 
+  }
+
+  public getFusionMultiplier(): number { 
+    const mods = AchievementManager.getInstance().getModifiers();
+    const base = 2 + mods.fusionMultBaseAdd;
+    return Math.pow(base, this.fusionMultExponent) * mods.fusionMultTotalMult * mods.shopFusionMult; 
+  }
+
+  public getUnitValue(): number {
+    const mods = AchievementManager.getInstance().getModifiers();
+    const base = 2 + mods.unitBaseAdd;
+    return Math.pow(base, this.spawnExponent) * mods.unitTotalMult;
+  }
+
   public getAutoOpLevel(): number { return this.autoOpLevel; }
   public getAutoFusionLevel(): number { return this.autoFusionLevel; }
+  public getAutoBuyLevel(): number { return this.autoBuyLevel; }
 
   public getAutoOpFrequency(): number {
     if (this.autoOpLevel === 0) return 0;
@@ -64,6 +85,10 @@ export class GameEngine {
 
   public getAutoFusionUpgradeCost(): BigNumber {
     return this.element.initialAutoFusionCost;
+  }
+
+  public getAutoBuyUpgradeCost(): BigNumber {
+    return this.element.initialAutoBuyCost;
   }
 
   public upgradeUnit(): boolean {
@@ -115,6 +140,54 @@ export class GameEngine {
       return true;
     }
     return false;
+  }
+
+  public upgradeAutoBuy(): boolean {
+    if (this.autoBuyLevel > 0) return false;
+    const cost = this.getAutoBuyUpgradeCost();
+    if (this.spendEnergy(cost)) {
+      this.autoBuyLevel = 1;
+      this.notifyStateChange();
+      return true;
+    }
+    return false;
+  }
+
+  public performAutoBuy(): boolean {
+    if (this.autoBuyLevel === 0) return false;
+    
+    let boughtAnything = false;
+    let keepBuying = true;
+
+    while (keepBuying) {
+      keepBuying = false;
+      const upgrades = [
+        { cost: this.getUpgradeCost(), act: () => this.upgradeUnit() },
+        { cost: this.getStockMultUpgradeCost(), act: () => this.upgradeStockMult() },
+        { cost: this.getFusionMultUpgradeCost(), act: () => this.upgradeFusionMult() },
+        { cost: this.getAutoOpUpgradeCost(), act: () => this.upgradeAutoOp() },
+        { cost: this.autoFusionLevel === 0 ? this.getAutoFusionUpgradeCost() : { m: 9, e: 999 }, act: () => this.upgradeAutoFusion() }
+      ];
+
+      // Find cheapest upgrade
+      let cheapestIndex = -1;
+      let minCost: BigNumber = { m: 9, e: 999 };
+
+      for (let i = 0; i < upgrades.length; i++) {
+        if (BigNumberUtils.compare(upgrades[i].cost, minCost) < 0) {
+          minCost = upgrades[i].cost;
+          cheapestIndex = i;
+        }
+      }
+
+      if (cheapestIndex !== -1 && BigNumberUtils.compare(this.energy.value, minCost) >= 0) {
+        if (upgrades[cheapestIndex].act()) {
+          boughtAnything = true;
+          keepBuying = true;
+        }
+      }
+    }
+    return boughtAnything;
   }
 
   public spendEnergy(amount: BigNumber): boolean {
@@ -193,7 +266,12 @@ export class GameEngine {
     for (let x = 0; x < this.size; x++) {
       for (let y = 0; y < this.size; y++) {
         const tile = cells[x][y];
-        if (tile) total = BigNumberUtils.add(total, BigNumberUtils.fromExponent(tile.exponent));
+        if (tile) {
+          const mods = AchievementManager.getInstance().getModifiers();
+          const base = 2 + mods.unitBaseAdd;
+          const val = BigNumberUtils.fromNumber(Math.pow(base, tile.exponent) * mods.unitTotalMult);
+          total = BigNumberUtils.add(total, val);
+        }
       }
     }
     this.totalValue = total;
@@ -219,7 +297,9 @@ export class GameEngine {
             this.grid.removeTile(cell);
             mergedPositions.add(`${positions.next.x},${positions.next.y}`);
             if (this.tier === 1) {
-              const points = BigNumberUtils.fromExponent(tile.exponent + 1);
+              const mods = AchievementManager.getInstance().getModifiers();
+              const base = 2 + mods.unitBaseAdd;
+              const points = BigNumberUtils.fromNumber(Math.pow(base, tile.exponent + 1) * mods.unitTotalMult * mods.energyTotalMult);
               this.energy.value = BigNumberUtils.add(this.energy.value, points);
             }
             moved = true;
@@ -254,6 +334,41 @@ export class GameEngine {
       }
     }
     return false;
+  }
+
+  public exportState() {
+    return {
+      stock: this.stock,
+      spawnExponent: this.spawnExponent,
+      stockMultExponent: this.stockMultExponent,
+      fusionMultExponent: this.fusionMultExponent,
+      autoOpLevel: this.autoOpLevel,
+      autoFusionLevel: this.autoFusionLevel,
+      autoBuyLevel: this.autoBuyLevel,
+      grid: this.grid.getCells().map(row => row.map(cell => cell ? cell.exponent : null))
+    };
+  }
+
+  public importState(state: any) {
+    this.stock = state.stock;
+    this.spawnExponent = state.spawnExponent;
+    this.stockMultExponent = state.stockMultExponent;
+    this.fusionMultExponent = state.fusionMultExponent;
+    this.autoOpLevel = state.autoOpLevel;
+    this.autoFusionLevel = state.autoFusionLevel;
+    this.autoBuyLevel = state.autoBuyLevel;
+    
+    this.grid = new Grid(this.size);
+    for (let x = 0; x < this.size; x++) {
+      for (let y = 0; y < this.size; y++) {
+        const exponent = state.grid[x][y];
+        if (exponent !== null) {
+          this.grid.insertTile(new Tile(exponent), { x, y });
+        }
+      }
+    }
+    this.updateTotalValue();
+    this.notifyStateChange();
   }
 
   private getVector(direction: Direction): Position {
@@ -307,5 +422,24 @@ export class GameEngine {
       }
     }
     return true;
+  }
+
+  public fillWithAlternatingTiles(): void {
+    this.grid = new Grid(this.size);
+    for (let x = 0; x < this.size; x++) {
+      for (let y = 0; y < this.size; y++) {
+        // Alternating 2 (exp 1) and 4 (exp 2) to ensure no merges possible
+        // Pattern:
+        // 2 4 2 4
+        // 4 2 4 2
+        // 2 4 2 4
+        // 4 2 4 2
+        const exponent = ((x + y) % 2 === 0) ? 1 : 2;
+        this.grid.insertTile(new Tile(exponent), { x, y });
+      }
+    }
+    this.stock = { m: 0, e: 0 };
+    this.updateTotalValue();
+    this.notifyStateChange();
   }
 }

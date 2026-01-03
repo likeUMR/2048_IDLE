@@ -1,0 +1,5 @@
+id,name,description,baseCost,costMult,maxLevel,type,valuePerLevel
+stockMult,Double Stock Multipliers,Permanently double all Stock multipliers.,40,2,10,multiplier,2
+fusionMult,Double Fusion Multipliers,Permanently double all Fusion multipliers.,20,2,10,multiplier,2
+energyMult,Double Energy Gain,Permanently double Energy acquisition speed.,10,2,10,multiplier,2
+autoPlay,Unlock Auto Play,Permanently unlock the global Auto Play toggle.,100,1,1,boolean,1
