@@ -67,7 +67,7 @@ async function loadBaseConfig(basePath?: string): Promise<void> {
   let csvText: string;
   
   if (typeof window !== 'undefined') {
-    const response = await fetch('/game_config.csv');
+    const response = await fetch('game_config.csv');
     if (!response.ok) throw new Error('Failed to load game_config.csv');
     csvText = await response.text();
   } else {
@@ -99,7 +99,7 @@ async function loadBaseConfig(basePath?: string): Promise<void> {
 async function loadShopConfig(basePath?: string): Promise<void> {
   let csvText: string;
   if (typeof window !== 'undefined') {
-    const response = await fetch('/shop_config.csv');
+    const response = await fetch('shop_config.csv');
     if (!response.ok) throw new Error('Failed to load shop_config.csv');
     csvText = await response.text();
   } else {
@@ -132,7 +132,7 @@ async function loadShopConfig(basePath?: string): Promise<void> {
 async function loadAchievementConfig(basePath?: string): Promise<void> {
   let csvText: string;
   if (typeof window !== 'undefined') {
-    const response = await fetch('/achievements_config.csv');
+    const response = await fetch('achievements_config.csv');
     if (!response.ok) throw new Error('Failed to load achievements_config.csv');
     csvText = await response.text();
   } else {
@@ -188,7 +188,7 @@ export function getTickerConfigs(): TickerConfig[] {
 async function loadTickerConfig(basePath?: string): Promise<void> {
   let csvText: string;
   if (typeof window !== 'undefined') {
-    const response = await fetch('/ticker_config.csv');
+    const response = await fetch('ticker_config.csv');
     if (!response.ok) throw new Error('Failed to load ticker_config.csv');
     csvText = await response.text();
   } else {
