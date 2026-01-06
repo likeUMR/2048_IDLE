@@ -1,5 +1,5 @@
 import { BigNumber, BigNumberUtils } from '../utils/BigNumber';
-import { getModuleConfig, getShopConfig } from '../utils/Config';
+import { getModuleConfig } from '../utils/Config';
 import { AchievementManager } from './AchievementManager';
 
 const STATS = {
