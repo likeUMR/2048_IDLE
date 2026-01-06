@@ -3,6 +3,7 @@ import { Tile } from './Tile';
 import { BigNumber, BigNumberUtils } from '../utils/BigNumber';
 import { ElementInfo, getElementByTier } from '../utils/Elements';
 import { AchievementManager } from './AchievementManager';
+import { getModuleConfig } from '../utils/Config';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -242,8 +243,12 @@ export class GameEngine {
     if (amount.m === 0) return;
     const multipliedAmount = BigNumberUtils.multiply(amount, this.getStockMultiplier());
     this.stock = BigNumberUtils.add(this.stock, multipliedAmount);
-    // 不再这里立即尝试 addRandomTile，让它在 move 或外部 Tick 中处理
-    // 这样用户在两次 Auto Op 之间能看到 Stock 的积攒过程
+    this.notifyStateChange();
+  }
+
+  public addRawStock(amount: BigNumber): void {
+    if (amount.m === 0) return;
+    this.stock = BigNumberUtils.add(this.stock, amount);
     this.notifyStateChange();
   }
 

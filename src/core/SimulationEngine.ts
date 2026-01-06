@@ -17,6 +17,7 @@ export interface SimState {
   currentMaxUnlockedTier: number;
   isSupercritical: boolean;
   tierStockMults: Record<number, number>;
+  tierFusionMults: Record<number, number>;
 }
 
 export interface SimPoolState {
@@ -154,13 +155,19 @@ export class SimulationEngine {
       const achEnergyMult = AchievementManager.getInstance().getModifiers().energyTotalMult || 1;
       const totalEnergyMult = shopEnergyMult * achEnergyMult;
 
+      // Calculate total manual capacity (max 1.0 actions per second shared across all manual pools)
+      // T2 is now included in manual capacity if it's not automated
+      const manualPools = state.pools.filter(p => p.autoOpLevel === 0);
+      const manualCapacityPerPool = manualPools.length > 0 ? (1.0 / manualPools.length) : 0;
+
       for (let i = 0; i < state.pools.length; i++) {
         const p = state.pools[i];
-        // If autoOpLevel is 0, we treat it as manual wasd moves (every 5 counts as 1 action)
-        const isManualOp = p.autoOpLevel === 0 && p.tier !== 2;
+        const isManualOp = p.autoOpLevel === 0;
         
         const autoOpCfg = getModuleConfig(p.tier, 'AutoOp');
-        const autoOpFreq = 5 * Math.pow(autoOpCfg.effectBase || 1.125, Math.max(0, p.autoOpLevel - 1)) * effectiveTickRate;
+        const manualFreq = manualCapacityPerPool * effectiveTickRate;
+        const autoOpFreq = p.autoOpLevel === 0 ? manualFreq : 5 * Math.pow(autoOpCfg.effectBase || 1.125, Math.max(0, p.autoOpLevel - 1)) * effectiveTickRate;
+        
         const uCfg = getModuleConfig(p.tier, 'Unit');
         const unitBase = (uCfg.effectBase || 2) + (AchievementManager.getInstance().getModifiers().unitBaseAdd || 0);
         const unitValue = Math.pow(unitBase, p.spawnExponent);
@@ -228,7 +235,7 @@ export class SimulationEngine {
             const fmCfg = getModuleConfig(p.tier, 'FusionMult');
             const fusionMultBase = (fmCfg.effectBase || 2) + (AchievementManager.getInstance().getModifiers().fusionMultBaseAdd || 0);
             const shopFusionMult = Math.pow(2, state.shopUpgrades['fusionMult'] || 0);
-            const tierFusionMult = AchievementManager.getInstance().getModifiers().tierFusionMults[p.tier] || 1;
+            const tierFusionMult = state.tierFusionMults[p.tier] || AchievementManager.getInstance().getModifiers().tierFusionMults[p.tier] || 1;
             const yieldPerFusion = STATS.AVG_MAX_EXP_AT_FUSION * Math.pow(fusionMultBase, p.fusionMultExponent) * shopFusionMult * tierFusionMult;
             const fusionYield = BigNumberUtils.multiply(BigNumberUtils.fromNumber(fusions), yieldPerFusion);
             
@@ -246,7 +253,7 @@ export class SimulationEngine {
         const allTiersReady = state.pools.every(p => p.isCritical);
         if (allTiersReady) {
           const globalMaxCfg = getModuleConfig(0, 'GlobalMaxTier');
-          const globalMax = globalMaxCfg.baseCost.m || 5;
+          const globalMax = (globalMaxCfg.baseCost.m * Math.pow(10, globalMaxCfg.baseCost.e)) || 5;
           if (state.currentMaxUnlockedTier < globalMax) {
             this.performSimBigBang(state);
             runIndex++;
@@ -306,7 +313,7 @@ export class SimulationEngine {
     const currentMax = state.currentMaxUnlockedTier;
     state.currentMaxUnlockedTier++;
     for (let t = 1; t <= currentMax - 2; t++) {
-      state.tierStockMults[t] = (state.tierStockMults[t] || AchievementManager.getInstance().getModifiers().tierStockMults[t] || 1) * 2;
+      state.tierFusionMults[t] = (state.tierFusionMults[t] || AchievementManager.getInstance().getModifiers().tierFusionMults[t] || 1) * 1.2;
     }
     state.isSupercritical = false;
     state.energy = { m: 0, e: 0 };
@@ -316,6 +323,13 @@ export class SimulationEngine {
       p.stepsTowardFusion = 0;
       p.totalValue = p.tier === 2 ? { m: 2, e: 0 } : { m: 0, e: 0 };
       p.isCritical = false;
+      // Reset upgrades!
+      p.spawnExponent = 1;
+      p.stockMultExponent = 0;
+      p.fusionMultExponent = 0;
+      p.autoOpLevel = 0; 
+      p.autoFusionLevel = 0;
+      p.autoBuyLevel = 0;
     });
     state.pools.push({
       tier: state.currentMaxUnlockedTier,
@@ -323,9 +337,9 @@ export class SimulationEngine {
       spawnExponent: 1,
       stockMultExponent: 0,
       fusionMultExponent: 0,
-      autoOpLevel: 1,
-      autoFusionLevel: 1,
-      autoBuyLevel: 1,
+      autoOpLevel: 0, // Should be 0, not 1
+      autoFusionLevel: 0, // Should be 0, not 1
+      autoBuyLevel: 0, // Should be 0, not 1
       stepsTowardFusion: 0,
       totalValue: { m: 0, e: 0 },
       isCritical: false
@@ -404,6 +418,11 @@ export class SimulationEngine {
         }
       }
       if (action && BigNumberUtils.compare(state.energy, cheapest) >= 0) {
+        // Prevent infinite loop if cost is 0 or extremely small
+        if (cheapest.m <= 0 && cheapest.e <= 0) {
+          bought = false;
+          break;
+        }
         action();
         if (isManual) manualActions++;
         bought = true;

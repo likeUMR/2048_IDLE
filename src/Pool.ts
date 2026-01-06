@@ -193,10 +193,7 @@ export class Pool {
 
     const effectiveAutoOp = !(isBoardCritical && isSupercritical) && (globalAutoPlay || (autoOpLevel > 0 && this.autoPlayer.active));
     if (effectiveAutoOp) {
-      const level = Math.max(1, autoOpLevel);
-      const baseFreq = 5 * Math.pow(1.125, level - 1);
-      // AutoPlayer 必须加快频率以匹配时间流速，否则产出堆积
-      this.autoPlayer.setFrequency(1000 / (baseFreq * (window as any).globalTickRate));
+      // Frequency is now managed by main.ts gameLoop to sync with SimulationEngine's shared manual capacity
       if (!this.autoPlayer.active) this.autoPlayer.start();
       
       // 如果当前棋盘没有 Tile 且有存量，强制补发一个，防止死等 AutoPlayer 的下个 Tick

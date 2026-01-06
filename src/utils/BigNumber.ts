@@ -5,7 +5,7 @@ export interface BigNumber {
 
 export class BigNumberUtils {
   static fromNumber(n: number): BigNumber {
-    if (Math.abs(n) < 1e-10) return { m: 0, e: 0 };
+    if (isNaN(n) || Math.abs(n) < 1e-10) return { m: 0, e: 0 };
     const e = Math.floor(Math.log10(Math.abs(n)));
     const m = n / Math.pow(10, e);
     return { m, e };
@@ -34,17 +34,26 @@ export class BigNumberUtils {
     let newM = mSum;
     let newE = maxE;
     
+    if (isNaN(newM)) {
+      console.error("BigNumber.add: newM is NaN", { a, b });
+      return { m: 0, e: 0 };
+    }
+
     if (Math.abs(newM) < 1e-12) {
       return { m: 0, e: 0 };
     }
     
-    while (Math.abs(newM) >= 10) {
+    let iterations = 0;
+    while (Math.abs(newM) >= 10 && iterations < 1000) {
       newM /= 10;
       newE += 1;
+      iterations++;
     }
-    while (Math.abs(newM) < 1 && newM !== 0) {
+    iterations = 0;
+    while (Math.abs(newM) < 1 && newM !== 0 && iterations < 1000) {
       newM *= 10;
       newE -= 1;
+      iterations++;
     }
     
     return { m: newM, e: newE };
@@ -63,17 +72,21 @@ export class BigNumberUtils {
   }
 
   static multiply(a: BigNumber, factor: number): BigNumber {
-    if (a.m === 0 || factor === 0) return { m: 0, e: 0 };
+    if (a.m === 0 || factor === 0 || isNaN(factor)) return { m: 0, e: 0 };
     let newM = a.m * factor;
     let newE = a.e;
     
-    while (Math.abs(newM) >= 10) {
+    let iterations = 0;
+    while (Math.abs(newM) >= 10 && iterations < 1000) {
       newM /= 10;
       newE += 1;
+      iterations++;
     }
-    while (Math.abs(newM) < 1 && newM !== 0) {
+    iterations = 0;
+    while (Math.abs(newM) < 1 && newM !== 0 && iterations < 1000) {
       newM *= 10;
       newE -= 1;
+      iterations++;
     }
     return { m: newM, e: newE };
   }

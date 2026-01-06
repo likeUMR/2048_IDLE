@@ -24,7 +24,7 @@ let tickRateExponent = 0;
 (window as any).currentMaxUnlockedTier = 3;
 (window as any).isSupercritical = false;
 
-const sharedEnergy: { value: BigNumber } = { value: { m: 0, e: 0 } };
+const sharedEnergy: { value: BigNumber } = { value: { m: 200, e: 0 } };
 
 function getFullState(): GameState {
   const achManager = AchievementManager.getInstance();
@@ -53,7 +53,11 @@ function loadFromState(state: GameState) {
   sharedEnergy.value = state.energy;
   tickRateExponent = state.tickRateExponent;
   (window as any).isGlobalAutoPlayEnabled = state.isGlobalAutoPlayEnabled;
-  (window as any).currentMaxUnlockedTier = state.currentMaxUnlockedTier || 3;
+  
+  const initialMaxTierCfg = getModuleConfig(0, 'InitialMaxTier');
+  const initialMaxTier = initialMaxTierCfg.baseCost.m || 3;
+  (window as any).currentMaxUnlockedTier = Math.max(state.currentMaxUnlockedTier || 0, initialMaxTier);
+  
   (window as any).isSupercritical = state.isSupercritical || false;
   saveInterval = (state.settings?.saveInterval || 30) * 1000;
   
@@ -138,6 +142,7 @@ async function runSimulation(durationSeconds: number, isOffline: boolean = true)
     currentMaxUnlockedTier: (window as any).currentMaxUnlockedTier,
     isSupercritical: (window as any).isSupercritical,
     tierStockMults: { ...achManager.getModifiers().tierStockMults },
+    tierFusionMults: { ...achManager.getModifiers().tierFusionMults },
     pools: pools.map(p => {
       const engine = p.getEngine();
       return {
@@ -426,7 +431,7 @@ function performGlobalAutoBuy() {
     const allCritical = pools.every(p => p.getEngine().isGameOver());
     if (allCritical) {
       const globalMaxCfg = getModuleConfig(0, 'GlobalMaxTier');
-      const globalMax = globalMaxCfg.baseCost.m || 5;
+      const globalMax = (globalMaxCfg.baseCost.m * Math.pow(10, globalMaxCfg.baseCost.e)) || 5;
       if (maxTier < globalMax) {
         performBigBang();
         return;
@@ -703,7 +708,7 @@ function performBigBang() {
   if (currentMax < globalMax) (window as any).currentMaxUnlockedTier++;
   const achManager = AchievementManager.getInstance();
   const mods = achManager.getModifiers();
-  for (let t = 1; t <= currentMax - 2; t++) mods.tierStockMults[t] = (mods.tierStockMults[t] || 1) * 1.5;
+  for (let t = 1; t <= currentMax - 2; t++) mods.tierFusionMults[t] = (mods.tierFusionMults[t] || 1) * 1.2;
   (window as any).isSupercritical = false;
   sharedEnergy.value = { m: 0, e: 0 };
   tickRateExponent = 0;
@@ -814,13 +819,51 @@ function gameLoop() {
     lastTickTime = now;
     const tickRate = (window as any).globalTickRate || 1;
     const gameSecondsElapsed = (loopDelta / 1000) * tickRate;
+    
+    // Calculate manual capacity shared across all pools with autoOpLevel === 0
+    const manualPools = pools.filter(p => p.getEngine().getAutoOpLevel() === 0);
+    const manualCapacityPerPool = manualPools.length > 0 ? (1.0 / manualPools.length) : 0;
+
     for (let i = 0; i < pools.length; i++) {
       let baseRate: BigNumber = { m: 0, e: 0 };
-      if (i < pools.length - 1) baseRate = pools[i + 1].getEngine().getTotalValue();
-      if (baseRate.m > 0) {
-        const stockToAdd = BigNumberUtils.multiply(baseRate, gameSecondsElapsed);
-        pools[i].getEngine().addStock(stockToAdd);
+      const pool = pools[i];
+      const engine = pool.getEngine();
+      
+      // Update AutoPlayer frequency
+      const isBoardCritical = engine.isGameOver();
+      const isSupercritical = (window as any).isSupercritical;
+      const autoOpLevel = engine.getAutoOpLevel();
+      const globalAutoPlay = (window as any).isGlobalAutoPlayEnabled;
+      const autoPlayer = (pool as any).autoPlayer;
+      
+      const effectiveAutoOp = !(isBoardCritical && isSupercritical) && (globalAutoPlay || (autoOpLevel > 0 && autoPlayer.active));
+      if (effectiveAutoOp) {
+        let freq;
+        if (autoOpLevel === 0) {
+          freq = manualCapacityPerPool;
+        } else {
+          const aoCfg = getModuleConfig(engine.getTier(), 'AutoOp');
+          freq = 5 * Math.pow(aoCfg.effectBase || 1.125, autoOpLevel - 1);
+        }
+        autoPlayer.setFrequency(1000 / (freq * tickRate));
+        if (!autoPlayer.active) autoPlayer.start();
+        
+        if (engine.getGrid().availableCells().length === 16 && engine.getStock().m > 0) {
+          engine.addRandomTile();
+        }
+      } else {
+        autoPlayer.stop();
       }
+
+      if (i < pools.length - 1) {
+        // Normal chain: get stock from the tier above
+        baseRate = pools[i + 1].getEngine().getTotalValue();
+        if (baseRate.m > 0) {
+          const stockToAdd = BigNumberUtils.multiply(baseRate, gameSecondsElapsed);
+          engine.addStock(stockToAdd);
+        }
+      }
+      
       const displayRate = BigNumberUtils.multiply(baseRate, tickRate);
       pools[i].updateDisplay(displayRate);
     }

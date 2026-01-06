@@ -85,6 +85,8 @@ async function loadBaseConfig(basePath?: string): Promise<void> {
     if (cols.length < 2) continue;
     const tier = cols[0] || '0';
     const type = cols[1];
+    
+    // Ensure we handle potential trailing commas or extra columns by focusing on first 6
     configStorage[`${tier}_${type}`] = {
       unlockCost: BigNumberUtils.fromNumber(parseFloat(cols[2]) || 0),
       baseCost: BigNumberUtils.fromNumber(parseFloat(cols[3]) || 0),
